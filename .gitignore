@@ -6,3 +6,6 @@ build/
 .DS_Store
 .idea/
 .vscode/
+coverage/
+.env.*
+!.env.example

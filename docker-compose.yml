@@ -1,9 +1,43 @@
-﻿services:
+name: hrms_se_lab
+
+services:
   db:
     image: mysql:8
+    container_name: db_SE_LAB
+    restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: change_me
-      MYSQL_DATABASE: hrms
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
+      MYSQL_DATABASE: ${DB_NAME}
     ports:
-      - "3306:3306"
-  # backend and frontend services will be added when their code is ready
+      - "${DB_EXTERNAL_PORT:-3307}:3306"
+    volumes:
+      - hrms_se_lab_db_data:/var/lib/mysql
+      - ./docker/mysql-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  backend:
+    build:
+      context: ./backend
+      target: development
+    container_name: backend_SE_LAB
+    env_file: .env
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  hrms_se_lab_db_data:
+    name: hrms_se_lab_db_data
