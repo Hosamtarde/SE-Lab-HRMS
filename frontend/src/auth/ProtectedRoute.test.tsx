@@ -54,16 +54,27 @@ describe('ProtectedRoute', () => {
     screen.getByText('Private content');
   });
 
-  it('renders the children when the role is allowed', () => {
-    storeSession('Manager');
-    renderProtected(['Manager', 'HR Admin']);
+  it.each<[Role, Role]>([
+    ['Employee', 'Employee'],
+    ['Manager', 'Manager'],
+    ['HR Admin', 'HR Admin'],
+    ['Manager', 'Employee'],
+    ['HR Admin', 'Employee'],
+    ['HR Admin', 'Manager'],
+  ])('lets %s open a page for %s', (role, allowedRole) => {
+    storeSession(role);
+    renderProtected([allowedRole]);
 
     screen.getByText('Private content');
   });
 
-  it('hides the children when the role is not allowed', () => {
-    storeSession('Employee');
-    renderProtected(['Manager', 'HR Admin']);
+  it.each<[Role, Role]>([
+    ['Employee', 'Manager'],
+    ['Employee', 'HR Admin'],
+    ['Manager', 'HR Admin'],
+  ])('hides a page for %s when it needs %s', (role, allowedRole) => {
+    storeSession(role);
+    renderProtected([allowedRole]);
 
     expect(screen.queryByText('Private content')).toBeNull();
     screen.getByRole('alert');

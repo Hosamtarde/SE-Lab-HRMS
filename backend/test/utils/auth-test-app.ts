@@ -3,6 +3,7 @@ import {
   Get,
   INestApplication,
   Req,
+  Type,
   UseGuards,
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -37,7 +38,10 @@ class ProtectedTestController {
 }
 
 // Starts the full application on a freshly migrated and seeded test database.
-export async function createAuthTestApp(): Promise<INestApplication> {
+// A test can pass its own test-only controllers.
+export async function createAuthTestApp(
+  testControllers: Type[] = [],
+): Promise<INestApplication> {
   const seedUsers = {
     SEED_ADMIN: TEST_ADMIN,
     SEED_MANAGER: TEST_MANAGER,
@@ -50,7 +54,7 @@ export async function createAuthTestApp(): Promise<INestApplication> {
 
   const moduleRef = await Test.createTestingModule({
     imports: [AppModule],
-    controllers: [ProtectedTestController],
+    controllers: [ProtectedTestController, ...testControllers],
   }).compile();
   const app = moduleRef.createNestApplication();
   configureApp(app);
