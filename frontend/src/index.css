@@ -98,6 +98,34 @@
       opacity: 1;
     }
   }
+
+  /* Line art on the landing and login pages. */
+  @keyframes node-drift {
+    0%,
+    100% {
+      transform: translate(0, 0);
+    }
+    50% {
+      transform: translate(6px, -8px);
+    }
+  }
+  @keyframes link-pulse {
+    0%,
+    100% {
+      stroke-opacity: 0.12;
+    }
+    50% {
+      stroke-opacity: 0.34;
+    }
+  }
+  @keyframes name-draw {
+    from {
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
 }
 
 @layer base {
