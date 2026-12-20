@@ -38,6 +38,18 @@ describe('LoginPage', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('shows and hides the password with the toggle button', () => {
+    submitLogin('', 'Secret@123');
+    const input = screen.getByLabelText<HTMLInputElement>('Password');
+    expect(input.type).toBe('password');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show password' }));
+    expect(input.type).toBe('text');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide password' }));
+    expect(input.type).toBe('password');
+  });
+
   it('shows a validation error for an invalid email', () => {
     submitLogin('not-an-email', 'Secret@123');
 
