@@ -72,7 +72,7 @@ Other shared pieces:
 
 ## Layout and navigation
 
-- `Layout` (`src/components/Layout.tsx`) is the frame for every page except login: the top bar and
+- `Layout` (`src/components/Layout.tsx`) is the frame for every page except the landing page and login: the top bar and
   the content area (max width 1440px, 32px side padding, 16px on small screens).
 - Top bar: logo on the left, navigation links in the center, notification slot and user menu on
   the right. Below 768px the links move into the menu button.
@@ -94,3 +94,18 @@ Other shared pieces:
   `<div className="grid gap-4 sm:grid-cols-2">`.
 - Validate on submit, show errors with `Field`, and keep the backend's messages for server errors.
 - Put the primary `Button` at the end of the form, aligned right, with `loading` while saving.
+
+## Entrance screens
+
+- "/" is the public landing page (`src/pages/LandingPage.tsx`) for signed-out visitors and the home
+  page inside `Layout` for signed-in users. `SessionGate` (`src/app/SessionGate.tsx`) makes the choice.
+  The landing page is not in the app navigation.
+- Landing sections in order: header, hero with the hand-drawn name (`NameArt`), what it covers,
+  inside the system (four blocks), also included (three cards), roles, frequently asked questions,
+  call-to-action band, footer. White and `brand-50` alternate; only the call-to-action band is
+  solid `brand-700`. The copy describes only the five functions of the system and its three roles.
+- Login is a single centred card (`AuthLayout`) over the light network line art (`Network`). The
+  password field is `PasswordInput`, which adds the show/hide button.
+- Shared pieces live in `src/components/auth`: `AuthLayout`, `Logo`, `NameArt`, `Network`, `PasswordInput`.
+- Line art colors come from tokens through `stroke-*` and `fill-*` classes. Animations use
+  `motion-safe:` and stop under reduced motion.
