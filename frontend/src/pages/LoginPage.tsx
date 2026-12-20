@@ -1,8 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { LockKeyhole, LogIn, Mail } from 'lucide-react';
 import { apiRequest } from '../api/client';
+import logoMarkUrl from '../assets/logo-mark.svg';
 import { useAuth, type AuthUser } from '../auth/AuthContext';
 import { ErrorMessage } from '../components/ErrorMessage';
+import { Button, Field, Input } from '../components/ui';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -62,49 +65,50 @@ export function LoginPage() {
   }
 
   return (
-    <form className="login-form" onSubmit={handleSubmit} noValidate>
-      <h1>Log in</h1>
-      {serverError && <ErrorMessage message={serverError} />}
+    <div className="flex min-h-dvh items-center justify-center bg-canvas px-4 py-10 sm:px-8">
+      <main id="main" className="w-full max-w-[28rem]">
+        <div className="rounded-dialog border border-ink-200 bg-white p-6 shadow-md sm:p-8">
+          <div className="flex items-center gap-3">
+            <img src={logoMarkUrl} alt="" width={48} height={48} className="size-12 shrink-0" />
+            <div className="min-w-0">
+              <p className="text-2xl font-semibold leading-tight text-brand-900">
+                Best<span className="text-brand-700">HR</span>
+              </p>
+              <p className="text-sm text-ink-600">Human Resource Management System</p>
+            </div>
+          </div>
 
-      <div className="field">
-        <label htmlFor="email">Email</label>
-        <input
-          id="email"
-          type="email"
-          autoComplete="username"
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          aria-invalid={Boolean(fieldErrors.email)}
-          aria-describedby={fieldErrors.email ? 'email-error' : undefined}
-        />
-        {fieldErrors.email && (
-          <p id="email-error" className="field-error">
-            {fieldErrors.email}
-          </p>
-        )}
-      </div>
+          <h1 className="mt-8 text-xl font-semibold text-ink-900">Log in</h1>
 
-      <div className="field">
-        <label htmlFor="password">Password</label>
-        <input
-          id="password"
-          type="password"
-          autoComplete="current-password"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          aria-invalid={Boolean(fieldErrors.password)}
-          aria-describedby={fieldErrors.password ? 'password-error' : undefined}
-        />
-        {fieldErrors.password && (
-          <p id="password-error" className="field-error">
-            {fieldErrors.password}
-          </p>
-        )}
-      </div>
+          <form className="mt-5 flex flex-col gap-4" onSubmit={handleSubmit} noValidate>
+            {serverError && <ErrorMessage message={serverError} />}
 
-      <button type="submit" disabled={loading}>
-        {loading ? 'Logging in...' : 'Log in'}
-      </button>
-    </form>
+            <Field label="Email" error={fieldErrors.email}>
+              <Input
+                type="email"
+                autoComplete="username"
+                leading={<Mail className="size-4" strokeWidth={1.75} />}
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+              />
+            </Field>
+
+            <Field label="Password" error={fieldErrors.password}>
+              <Input
+                type="password"
+                autoComplete="current-password"
+                leading={<LockKeyhole className="size-4" strokeWidth={1.75} />}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+            </Field>
+
+            <Button type="submit" size="lg" icon={LogIn} loading={loading} className="mt-2 w-full">
+              {loading ? 'Logging in...' : 'Log in'}
+            </Button>
+          </form>
+        </div>
+      </main>
+    </div>
   );
 }
