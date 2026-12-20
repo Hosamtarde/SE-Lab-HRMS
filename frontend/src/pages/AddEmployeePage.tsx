@@ -1,8 +1,11 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type FormEvent } from 'react';
+import { CircleCheck, UserPlus } from 'lucide-react';
 import { apiRequest } from '../api/client';
 import type { Role } from '../auth/AuthContext';
 import { ErrorMessage } from '../components/ErrorMessage';
+import { PageHeader } from '../components/layout/PageHeader';
 import { Loading } from '../components/Loading';
+import { Button, Field, Input, Panel, Select } from '../components/ui';
 import { useApi } from '../hooks/useApi';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -123,107 +126,110 @@ export function AddEmployeePage() {
     }
   }
 
-  // Props shared by the input or select of a field.
+  // Props shared by the input or select of a field. Field adds the id,
+  // aria-invalid and aria-describedby.
   function control(name: FieldName) {
     return {
-      id: name,
       value: values[name],
       disabled: saving,
       onChange: (event: { target: { value: string } }) => {
         const { value } = event.target;
         setValues((current) => ({ ...current, [name]: value }));
       },
-      'aria-invalid': Boolean(fieldErrors[name]),
-      'aria-describedby': fieldErrors[name] ? `${name}-error` : undefined,
     };
   }
 
-  function field(name: FieldName, label: string, children: ReactNode) {
-    return (
-      <div className="field">
-        <label htmlFor={name}>{label}</label>
-        {children}
-        {fieldErrors[name] && (
-          <p id={`${name}-error`} className="field-error">
-            {fieldErrors[name]}
-          </p>
-        )}
-      </div>
-    );
-  }
-
   return (
-    <form className="employee-form" onSubmit={handleSubmit} noValidate>
-      <h1>Add employee</h1>
-      {serverError && <ErrorMessage message={serverError} />}
-      {createdName && (
-        <div className="success-message" role="status">
-          {`Employee ${createdName} was created.`}
+    <>
+      <PageHeader title="Add employee" />
+      <form className="flex flex-col gap-6" onSubmit={handleSubmit} noValidate>
+        {serverError && <ErrorMessage message={serverError} />}
+        {createdName && (
+          <div
+            className="flex items-start gap-2.5 rounded-control border border-success-border bg-success-bg px-4 py-3 text-sm text-success"
+            role="status"
+          >
+            <CircleCheck className="mt-0.5 size-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+            <span>{`Employee ${createdName} was created.`}</span>
+          </div>
+        )}
+
+        <Panel title="Personal and account details">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="First name" error={fieldErrors.firstName}>
+              <Input type="text" {...control('firstName')} />
+            </Field>
+            <Field label="Last name" error={fieldErrors.lastName}>
+              <Input type="text" {...control('lastName')} />
+            </Field>
+            <Field label="Email" error={fieldErrors.email}>
+              <Input type="email" autoComplete="off" {...control('email')} />
+            </Field>
+            <Field label="Password" error={fieldErrors.password}>
+              <Input type="password" autoComplete="new-password" {...control('password')} />
+            </Field>
+            <Field label="Role" error={fieldErrors.role}>
+              <Select {...control('role')}>
+                <option value="">Select a role</option>
+                {ROLES.map((role) => (
+                  <option key={role} value={role}>
+                    {role}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+        </Panel>
+
+        <Panel title="Job and organization">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Position" error={fieldErrors.position}>
+              <Input type="text" {...control('position')} />
+            </Field>
+            <Field label="Hire date" error={fieldErrors.hireDate}>
+              <Input type="date" {...control('hireDate')} />
+            </Field>
+            <div className="flex flex-col gap-2">
+              <Field label="Department" error={fieldErrors.departmentId}>
+                <Select {...control('departmentId')} disabled={saving || !departments.data}>
+                  <option value="">Select a department</option>
+                  {departments.data?.map(({ departmentId, departmentName }) => (
+                    <option key={departmentId} value={departmentId}>
+                      {departmentName}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              {departments.loading && <Loading />}
+              {departments.error && (
+                <ErrorMessage message={`Could not load departments: ${departments.error}`} />
+              )}
+            </div>
+            <div className="flex flex-col gap-2">
+              <Field label="Manager" error={fieldErrors.managerId}>
+                <Select {...control('managerId')} disabled={saving || !managers.data}>
+                  <option value="">Select a manager</option>
+                  {managers.data?.map(({ userId, firstName, lastName, role }) => (
+                    <option key={userId} value={userId}>
+                      {`${firstName} ${lastName} (${role})`}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              {managers.loading && <Loading />}
+              {managers.error && (
+                <ErrorMessage message={`Could not load managers: ${managers.error}`} />
+              )}
+            </div>
+          </div>
+        </Panel>
+
+        <div className="flex justify-end">
+          <Button type="submit" icon={UserPlus} loading={saving}>
+            {saving ? 'Adding employee...' : 'Add employee'}
+          </Button>
         </div>
-      )}
-
-      {field('firstName', 'First name', <input type="text" {...control('firstName')} />)}
-      {field('lastName', 'Last name', <input type="text" {...control('lastName')} />)}
-      {field('email', 'Email', <input type="email" autoComplete="off" {...control('email')} />)}
-      {field(
-        'password',
-        'Password',
-        <input type="password" autoComplete="new-password" {...control('password')} />,
-      )}
-      {field(
-        'role',
-        'Role',
-        <select {...control('role')}>
-          <option value="">Select a role</option>
-          {ROLES.map((role) => (
-            <option key={role} value={role}>
-              {role}
-            </option>
-          ))}
-        </select>,
-      )}
-      {field('position', 'Position', <input type="text" {...control('position')} />)}
-      {field('hireDate', 'Hire date', <input type="date" {...control('hireDate')} />)}
-      {field(
-        'departmentId',
-        'Department',
-        <>
-          {departments.loading && <Loading />}
-          {departments.error && (
-            <ErrorMessage message={`Could not load departments: ${departments.error}`} />
-          )}
-          <select {...control('departmentId')} disabled={saving || !departments.data}>
-            <option value="">Select a department</option>
-            {departments.data?.map(({ departmentId, departmentName }) => (
-              <option key={departmentId} value={departmentId}>
-                {departmentName}
-              </option>
-            ))}
-          </select>
-        </>,
-      )}
-      {field(
-        'managerId',
-        'Manager',
-        <>
-          {managers.loading && <Loading />}
-          {managers.error && (
-            <ErrorMessage message={`Could not load managers: ${managers.error}`} />
-          )}
-          <select {...control('managerId')} disabled={saving || !managers.data}>
-            <option value="">Select a manager</option>
-            {managers.data?.map(({ userId, firstName, lastName, role }) => (
-              <option key={userId} value={userId}>
-                {`${firstName} ${lastName} (${role})`}
-              </option>
-            ))}
-          </select>
-        </>,
-      )}
-
-      <button type="submit" disabled={saving}>
-        {saving ? 'Adding employee...' : 'Add employee'}
-      </button>
-    </form>
+      </form>
+    </>
   );
 }

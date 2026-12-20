@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
@@ -80,7 +80,9 @@ describe('LoginPage', () => {
     respond(new Response(JSON.stringify({ token: 'abc123', user: USER })));
 
     await screen.findByRole('heading', { name: 'Home' });
-    screen.getByText('logged in as Sara (HR Admin)');
+    const userMenu = screen.getByRole('button', { name: 'User menu' });
+    within(userMenu).getByText('Sara Ahmad');
+    within(userMenu).getByText('HR Admin');
     expect(localStorage.getItem('token')).toBe('abc123');
     expect(JSON.parse(localStorage.getItem('user')!)).toEqual(USER);
   });

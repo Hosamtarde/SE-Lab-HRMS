@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { App } from '../App';
@@ -29,19 +29,22 @@ describe('Layout header', () => {
   it('shows no user or Logout button when logged out', () => {
     renderHome();
 
-    expect(screen.queryByText(/logged in as/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'User menu' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Logout' })).toBeNull();
   });
 
   it('logs out and opens the login page', () => {
     storeUser('Manager');
     renderHome();
-    screen.getByText('logged in as Sara (Manager)');
+    const userMenu = screen.getByRole('button', { name: 'User menu' });
+    within(userMenu).getByText('Sara Ahmad');
+    within(userMenu).getByText('Manager');
 
+    fireEvent.click(userMenu);
     fireEvent.click(screen.getByRole('button', { name: 'Logout' }));
 
     screen.getByRole('heading', { name: 'Log in' });
-    expect(screen.queryByText(/logged in as/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'User menu' })).toBeNull();
     expect(localStorage.getItem('token')).toBeNull();
     expect(localStorage.getItem('user')).toBeNull();
   });
@@ -60,7 +63,7 @@ describe('Layout navigation', () => {
     storeUser(role);
     renderHome();
 
-    screen.getByRole('link', { name: 'Home' });
+    screen.getByRole('link', { name: 'Dashboard' });
     expect(screen.queryByRole('link', { name: 'Add employee' })).toBeNull();
   });
 
