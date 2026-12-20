@@ -52,6 +52,21 @@ docker compose exec backend npm test          # unit tests
 docker compose exec backend npm run test:e2e  # integration tests (use hrms_test)
 ```
 
+## Frontend
+Requires Node.js 24. Start the backend first (see above), then:
+
+```bash
+cd frontend
+npm install
+npm run dev   # http://localhost:5173
+npm test      # frontend tests
+```
+
+The dev server forwards requests to `/api` to the backend on http://localhost:3000.
+
+On Windows, if `npm test` fails with "failed to find the current suite", the terminal opened the
+folder with a lowercase drive letter. Run `cd` with a capital `C:\` path and try again.
+
 ## Git workflow
 - Never commit directly to `main`.
 - Branch name: `feature/HRMS-<number>-<short-name>` (e.g. `feature/HRMS-14-docker-setup`).
