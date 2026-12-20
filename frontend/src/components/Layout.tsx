@@ -27,6 +27,7 @@ export function Layout({ children }: { children: ReactNode }) {
       {/* Placeholder: each feature page adds its own link here. */}
       <nav className="nav" aria-label="Main navigation">
         <Link to="/">Home</Link>
+        {user?.role === 'HR Admin' && <Link to="/employees/new">Add employee</Link>}
       </nav>
       <main className="main">{children}</main>
     </>
