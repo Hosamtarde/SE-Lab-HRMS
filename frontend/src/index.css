@@ -62,7 +62,16 @@ body {
   border-radius: 4px;
 }
 
-.login-form {
+.success-message {
+  padding: 0.75rem 1rem;
+  color: #166534;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 4px;
+}
+
+.login-form,
+.employee-form {
   display: flex;
   flex-direction: column;
   gap: 1rem;
@@ -77,7 +86,9 @@ body {
 }
 
 .field input,
-.login-form button {
+.field select,
+.login-form button,
+.employee-form button {
   padding: 0.5rem 0.75rem;
   font: inherit;
 }
