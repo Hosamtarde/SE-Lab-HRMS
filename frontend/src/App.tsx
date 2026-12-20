@@ -1,4 +1,5 @@
 import { Route, Routes } from 'react-router-dom';
+import { SessionGate } from './app/SessionGate';
 import { AuthProvider } from './auth/AuthContext';
 import { ProtectedRoute } from './auth/ProtectedRoute';
 import { Layout } from './components/Layout';
@@ -12,8 +13,10 @@ export function App() {
     <AuthProvider>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/" element={<SessionGate />}>
+          <Route index element={<HomePage />} />
+        </Route>
         <Route element={<Layout />}>
-          <Route path="/" element={<HomePage />} />
           <Route
             path="/employees/new"
             element={

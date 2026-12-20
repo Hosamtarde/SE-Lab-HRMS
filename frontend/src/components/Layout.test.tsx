@@ -43,7 +43,7 @@ describe('Layout header', () => {
     fireEvent.click(userMenu);
     fireEvent.click(screen.getByRole('button', { name: 'Logout' }));
 
-    screen.getByRole('heading', { name: 'Log in' });
+    screen.getByRole('heading', { name: 'Welcome back' });
     expect(screen.queryByRole('button', { name: 'User menu' })).toBeNull();
     expect(localStorage.getItem('token')).toBeNull();
     expect(localStorage.getItem('user')).toBeNull();
