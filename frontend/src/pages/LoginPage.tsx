@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LockKeyhole, LogIn, Mail } from 'lucide-react';
+import { LogIn, Mail } from 'lucide-react';
 import { apiRequest } from '../api/client';
-import logoMarkUrl from '../assets/logo-mark.svg';
 import { useAuth, type AuthUser } from '../auth/AuthContext';
+import { AuthLayout } from '../components/auth/AuthLayout';
+import { PasswordInput } from '../components/auth/PasswordInput';
 import { ErrorMessage } from '../components/ErrorMessage';
 import { Button, Field, Input } from '../components/ui';
 
@@ -65,50 +66,37 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-canvas px-4 py-10 sm:px-8">
-      <main id="main" className="w-full max-w-[28rem]">
-        <div className="rounded-dialog border border-ink-200 bg-white p-6 shadow-md sm:p-8">
-          <div className="flex items-center gap-3">
-            <img src={logoMarkUrl} alt="" width={48} height={48} className="size-12 shrink-0" />
-            <div className="min-w-0">
-              <p className="text-2xl font-semibold leading-tight text-brand-900">
-                Best<span className="text-brand-700">HR</span>
-              </p>
-              <p className="text-sm text-ink-600">Human Resource Management System</p>
-            </div>
-          </div>
+    <AuthLayout>
+      <h1 className="text-2xl font-semibold text-ink-900">Welcome back</h1>
 
-          <h1 className="mt-8 text-xl font-semibold text-ink-900">Log in</h1>
+      <div className="mt-6 flex flex-col gap-3" aria-live="polite">
+        {serverError && <ErrorMessage message={serverError} />}
+      </div>
 
-          <form className="mt-5 flex flex-col gap-4" onSubmit={handleSubmit} noValidate>
-            {serverError && <ErrorMessage message={serverError} />}
+      <form className="mt-6 flex flex-col gap-4" onSubmit={handleSubmit} noValidate>
+        <Field label="Email" error={fieldErrors.email}>
+          <Input
+            type="email"
+            autoComplete="username"
+            leading={<Mail className="size-4" strokeWidth={1.75} />}
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder="name@company.com"
+          />
+        </Field>
 
-            <Field label="Email" error={fieldErrors.email}>
-              <Input
-                type="email"
-                autoComplete="username"
-                leading={<Mail className="size-4" strokeWidth={1.75} />}
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-              />
-            </Field>
+        <Field label="Password" error={fieldErrors.password}>
+          <PasswordInput
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+        </Field>
 
-            <Field label="Password" error={fieldErrors.password}>
-              <Input
-                type="password"
-                autoComplete="current-password"
-                leading={<LockKeyhole className="size-4" strokeWidth={1.75} />}
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-              />
-            </Field>
-
-            <Button type="submit" size="lg" icon={LogIn} loading={loading} className="mt-2 w-full">
-              {loading ? 'Logging in...' : 'Log in'}
-            </Button>
-          </form>
-        </div>
-      </main>
-    </div>
+        <Button type="submit" size="lg" icon={LogIn} loading={loading} className="w-full">
+          {loading ? 'Logging in...' : 'Log in'}
+        </Button>
+      </form>
+    </AuthLayout>
   );
 }
