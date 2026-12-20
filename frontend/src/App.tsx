@@ -3,15 +3,17 @@ import { AuthProvider } from './auth/AuthContext';
 import { ProtectedRoute } from './auth/ProtectedRoute';
 import { Layout } from './components/Layout';
 import { AddEmployeePage } from './pages/AddEmployeePage';
+import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
+import { NotFoundPage } from './pages/NotFoundPage';
 
 export function App() {
   return (
     <AuthProvider>
-      <Layout>
-        <Routes>
-          <Route path="/" element={<h1>Home</h1>} />
-          <Route path="/login" element={<LoginPage />} />
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route element={<Layout />}>
+          <Route path="/" element={<HomePage />} />
           <Route
             path="/employees/new"
             element={
@@ -20,9 +22,9 @@ export function App() {
               </ProtectedRoute>
             }
           />
-          <Route path="*" element={<h1>404 - Page not found</h1>} />
-        </Routes>
-      </Layout>
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
+      </Routes>
     </AuthProvider>
   );
 }

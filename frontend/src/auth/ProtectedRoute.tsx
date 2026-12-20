@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Navigate } from 'react-router-dom';
-import { ErrorMessage } from '../components/ErrorMessage';
+import { ForbiddenPage } from '../pages/ForbiddenPage';
 import { useAuth, type Role } from './AuthContext';
 import { hasRequiredRole } from './roleHierarchy';
 
@@ -18,7 +18,7 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
     return <Navigate to="/login" replace />;
   }
   if (allowedRoles && !allowedRoles.some((role) => hasRequiredRole(user.role, role))) {
-    return <ErrorMessage message="You do not have permission to view this page." />;
+    return <ForbiddenPage />;
   }
   return <>{children}</>;
 }
