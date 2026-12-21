@@ -19,7 +19,8 @@ import {
 } from './attendance.types';
 
 // Every role records its own attendance. The routes read no body: the user
-// comes from the token and the time from the server.
+// comes from the token, the time from the server, and the working hours are
+// calculated by the server on check-out, so a client can never send them.
 @Controller('attendance')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(Role.Employee)
