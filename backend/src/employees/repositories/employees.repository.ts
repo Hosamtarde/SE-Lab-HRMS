@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, In, Repository } from 'typeorm';
+import { EntityManager, In, Not, Repository } from 'typeorm';
 import { Role } from '../../common/enums/role.enum';
 import { EmployeeProfile } from '../entities/employee-profile.entity';
 import { User } from '../entities/user.entity';
@@ -16,16 +16,66 @@ export type ManagerOption = Pick<
   User,
   'userId' | 'firstName' | 'lastName' | 'role'
 >;
+export type UserChanges = Partial<
+  Pick<User, 'firstName' | 'lastName' | 'email' | 'role'>
+>;
+export type ProfileChanges = Partial<
+  Pick<EmployeeProfile, 'position' | 'hireDate'>
+>;
+
+// The profile with its user, department and manager, never a password.
+const PROFILE_SELECT = {
+  profileId: true,
+  userId: true,
+  departmentId: true,
+  managerId: true,
+  position: true,
+  hireDate: true,
+  user: {
+    userId: true,
+    firstName: true,
+    lastName: true,
+    email: true,
+    role: true,
+    status: true,
+  },
+  department: { departmentId: true, departmentName: true },
+  manager: { userId: true, firstName: true, lastName: true },
+};
+const PROFILE_RELATIONS = { user: true, department: true, manager: true };
 
 @Injectable()
 export class EmployeesRepository {
   constructor(
     @InjectRepository(User)
     private readonly users: Repository<User>,
+    @InjectRepository(EmployeeProfile)
+    private readonly profiles: Repository<EmployeeProfile>,
   ) {}
 
   emailExists(email: string): Promise<boolean> {
     return this.users.existsBy({ email });
+  }
+
+  emailUsedByOther(email: string, userId: number): Promise<boolean> {
+    return this.users.existsBy({ email, userId: Not(userId) });
+  }
+
+  // Every employee, sorted by name.
+  findAllProfiles(): Promise<EmployeeProfile[]> {
+    return this.profiles.find({
+      select: PROFILE_SELECT,
+      relations: PROFILE_RELATIONS,
+      order: { user: { firstName: 'ASC', lastName: 'ASC', userId: 'ASC' } },
+    });
+  }
+
+  findProfile(userId: number): Promise<EmployeeProfile | null> {
+    return this.profiles.findOne({
+      select: PROFILE_SELECT,
+      relations: PROFILE_RELATIONS,
+      where: { userId },
+    });
   }
 
   // Active users who can lead a team.
@@ -45,7 +95,7 @@ export class EmployeesRepository {
     });
   }
 
-  // The two create methods take the manager of the caller's transaction.
+  // The create and update methods take the manager of the caller's transaction.
   createUser(transaction: EntityManager, data: NewUser): Promise<User> {
     return transaction.save(User, data);
   }
@@ -55,5 +105,21 @@ export class EmployeesRepository {
     data: NewProfile,
   ): Promise<void> {
     await transaction.insert(EmployeeProfile, data);
+  }
+
+  async updateUser(
+    transaction: EntityManager,
+    userId: number,
+    changes: UserChanges,
+  ): Promise<void> {
+    await transaction.update(User, { userId }, changes);
+  }
+
+  async updateProfile(
+    transaction: EntityManager,
+    userId: number,
+    changes: ProfileChanges,
+  ): Promise<void> {
+    await transaction.update(EmployeeProfile, { userId }, changes);
   }
 }
