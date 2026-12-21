@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within, type waitForOptions } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
@@ -89,10 +89,15 @@ function patchCalls() {
   return fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH');
 }
 
+// The first test of this file also pays for the first render of the app in a
+// new test worker. With the whole suite running in parallel that can take
+// longer than the default 1000 ms of findBy, although the page is correct.
+const FIRST_RENDER_TIMEOUT = 4000;
+
 // Ready when both lists are loaded.
-async function waitForLists() {
-  await screen.findByRole('option', { name: 'Sales' });
-  await screen.findByRole('option', { name: 'Omar Khalil (Manager)' });
+async function waitForLists(options?: waitForOptions) {
+  await screen.findByRole('option', { name: 'Sales' }, options);
+  await screen.findByRole('option', { name: 'Omar Khalil (Manager)' }, options);
 }
 
 async function openForm(path?: string) {
@@ -119,7 +124,7 @@ describe('EmployeeAssignmentPage', () => {
     renderPage();
 
     screen.getByRole('status');
-    await waitForLists();
+    await waitForLists({ timeout: FIRST_RENDER_TIMEOUT });
 
     screen.getByRole('heading', { name: 'Department and manager', level: 1 });
     const details = screen.getByText('Name').closest('dl') as HTMLElement;
