@@ -10,6 +10,7 @@ import * as bcrypt from 'bcrypt';
 import { DataSource, QueryFailedError } from 'typeorm';
 import { AuthenticatedUser } from '../auth/auth.types';
 import { Role } from '../common/enums/role.enum';
+import { AssignEmployeeDto } from './dto/assign-employee.dto';
 import { CreateEmployeeDto } from './dto/create-employee.dto';
 import { UpdateEmployeeDto } from './dto/update-employee.dto';
 import { Department } from './entities/department.entity';
@@ -29,6 +30,10 @@ const NO_CHANGES = 'Send at least one field to update';
 const OWN_ROLE = 'You cannot change your own role';
 const OWN_ACCOUNT = 'You cannot deactivate your own account';
 const ALREADY_INACTIVE = 'Employee is already deactivated';
+const DEPARTMENT_NOT_FOUND = 'Department not found';
+const INVALID_MANAGER =
+  'The selected manager must be an active Manager or HR Admin';
+const OWN_MANAGER = 'An employee cannot be their own manager';
 
 export interface EmployeeResponse {
   userId: number;
@@ -193,6 +198,35 @@ export class EmployeesService {
     return this.findOne(userId);
   }
 
+  // BR-03 and BR-05: the HR Admin links an employee to a department and a
+  // manager. Only the profile row changes.
+  async assign(
+    userId: number,
+    { departmentId, managerId }: AssignEmployeeDto,
+  ): Promise<EmployeeDetails> {
+    const current = await this.findOne(userId);
+    if (!(await this.departments.exists(departmentId))) {
+      throw new BadRequestException(DEPARTMENT_NOT_FOUND);
+    }
+    // The HR Admin is the top of the hierarchy, so they are their own manager.
+    if (managerId === userId && current.role !== Role.HRAdmin) {
+      throw new BadRequestException(OWN_MANAGER);
+    }
+    if (!(await this.employees.isActiveManager(managerId))) {
+      throw new BadRequestException(INVALID_MANAGER);
+    }
+
+    try {
+      await this.employees.updateAssignment(userId, {
+        departmentId,
+        managerId,
+      });
+    } catch (error) {
+      throw this.toSafeError(error, 'Updating');
+    }
+    return this.findOne(userId);
+  }
+
   async create(dto: CreateEmployeeDto): Promise<EmployeeResponse> {
     const { password, position, hireDate, departmentId, managerId, ...person } =
       dto;
@@ -201,9 +235,7 @@ export class EmployeesService {
       throw new BadRequestException('The selected department does not exist');
     }
     if (!(await this.employees.isActiveManager(managerId))) {
-      throw new BadRequestException(
-        'The selected manager must be an active Manager or HR Admin',
-      );
+      throw new BadRequestException(INVALID_MANAGER);
     }
     if (await this.employees.emailExists(person.email)) {
       throw new ConflictException(DUPLICATE_EMAIL);
