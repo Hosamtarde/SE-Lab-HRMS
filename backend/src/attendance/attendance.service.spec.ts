@@ -16,6 +16,7 @@ function record(changes: Partial<AttendanceRecord> = {}): AttendanceRecord {
     attendanceDate: TODAY,
     checkInTime: '08:30:00',
     checkOutTime: null,
+    workingHours: null,
     ...changes,
   } as AttendanceRecord;
 }
@@ -84,6 +85,7 @@ describe('AttendanceService', () => {
         attendanceDate: TODAY,
         checkInTime: '08:30:00',
         checkOutTime: null,
+        workingHours: null,
       });
     });
 
@@ -153,19 +155,41 @@ describe('AttendanceService', () => {
       expect(attendance.setCheckOut).not.toHaveBeenCalled();
     });
 
-    it("sets the clock's time on the record of today", async () => {
+    it("sets the clock's time and the calculated hours in one write", async () => {
       attendance.findOfDay.mockResolvedValue(record());
 
       const result = await service.checkOut(USER_ID);
 
-      expect(attendance.setCheckOut).toHaveBeenCalledWith(5, '16:45:10');
+      // 08:30:00 to 16:45:10 is 8 h 15 min 10 s, 8.25 hours.
+      expect(attendance.setCheckOut).toHaveBeenCalledTimes(1);
+      expect(attendance.setCheckOut).toHaveBeenCalledWith(5, '16:45:10', 8.25);
       expect(result).toEqual({
         attendanceId: 5,
         attendanceDate: TODAY,
         checkInTime: '08:30:00',
         checkOutTime: '16:45:10',
+        workingHours: 8.25,
       });
     });
+
+    it.each([
+      ['08:00:00', '15:30:00', 7.5],
+      ['08:00:00', '15:32:00', 7.53],
+      ['09:00:00', '09:45:00', 0.75],
+      ['16:00:00', '16:00:30', 0.01],
+    ])(
+      'calculates the hours from %s to %s as %d and returns them as a number',
+      async (checkInTime, time, hours) => {
+        attendance.findOfDay.mockResolvedValue(record({ checkInTime }));
+        now = { date: TODAY, time };
+
+        const result = await service.checkOut(USER_ID);
+
+        expect(attendance.setCheckOut).toHaveBeenCalledWith(5, time, hours);
+        expect(result.workingHours).toBe(hours);
+        expect(typeof result.workingHours).toBe('number');
+      },
+    );
 
     it('answers 409 when today is already checked out', async () => {
       attendance.findOfDay.mockResolvedValue(
@@ -212,13 +236,26 @@ describe('AttendanceService', () => {
         attendanceDate: TODAY,
         checkInTime: null,
         checkOutTime: null,
+        workingHours: null,
       });
       expect(attendance.findOfDay).toHaveBeenCalledWith(USER_ID, TODAY);
     });
 
-    it('returns the record of today', async () => {
+    it('returns null hours before the check-out', async () => {
+      attendance.findOfDay.mockResolvedValue(record());
+
+      expect(await service.findToday(USER_ID)).toEqual({
+        attendanceId: 5,
+        attendanceDate: TODAY,
+        checkInTime: '08:30:00',
+        checkOutTime: null,
+        workingHours: null,
+      });
+    });
+
+    it('returns the record of today with the stored hours', async () => {
       attendance.findOfDay.mockResolvedValue(
-        record({ checkOutTime: '16:00:00' }),
+        record({ checkOutTime: '16:00:00', workingHours: 7.5 }),
       );
 
       expect(await service.findToday(USER_ID)).toEqual({
@@ -226,6 +263,7 @@ describe('AttendanceService', () => {
         attendanceDate: TODAY,
         checkInTime: '08:30:00',
         checkOutTime: '16:00:00',
+        workingHours: 7.5,
       });
     });
   });
