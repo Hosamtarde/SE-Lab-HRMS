@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, Repository } from 'typeorm';
+import { IsNull, QueryFailedError, Repository } from 'typeorm';
 import { AttendanceRecord } from '../entities/attendance-record.entity';
 
 const RECORD_SELECT = {
@@ -10,8 +10,15 @@ const RECORD_SELECT = {
   checkInTime: true,
   checkOutTime: true,
 };
-// Latest first; the id breaks ties between records of the same day.
-const LATEST_FIRST = { attendanceId: 'DESC' } as const;
+
+// True for the error MySQL gives when an insert breaks the unique index on
+// (user_id, attendance_date), for example when two check-ins run at once.
+export function isDuplicateRecordError(error: unknown): boolean {
+  return (
+    error instanceof QueryFailedError &&
+    (error.driverError as { code?: string } | undefined)?.code === 'ER_DUP_ENTRY'
+  );
+}
 
 @Injectable()
 export class AttendanceRepository {
@@ -20,6 +27,8 @@ export class AttendanceRepository {
     private readonly records: Repository<AttendanceRecord>,
   ) {}
 
+  // Throws a duplicate record error (see isDuplicateRecordError) when the
+  // user already has a record on that day.
   async createCheckIn(
     userId: number,
     attendanceDate: string,
@@ -36,25 +45,14 @@ export class AttendanceRepository {
     });
   }
 
-  findLatestOfDay(
+  // The unique index allows at most one record per user and day.
+  findOfDay(
     userId: number,
     attendanceDate: string,
   ): Promise<AttendanceRecord | null> {
     return this.records.findOne({
       select: RECORD_SELECT,
       where: { userId, attendanceDate },
-      order: LATEST_FIRST,
-    });
-  }
-
-  findLatestOpenOfDay(
-    userId: number,
-    attendanceDate: string,
-  ): Promise<AttendanceRecord | null> {
-    return this.records.findOne({
-      select: RECORD_SELECT,
-      where: { userId, attendanceDate, checkOutTime: IsNull() },
-      order: LATEST_FIRST,
     });
   }
 
