@@ -30,16 +30,16 @@ const linkNames = (nav: HTMLElement) =>
     .map((link) => link.textContent);
 
 describe('Top navigation', () => {
-  it('shows the HR Admin the Dashboard, Attendance and Employees links', () => {
+  it('shows the HR Admin the Dashboard, Attendance, Requests and Employees links', () => {
     renderApp('HR Admin');
 
-    expect(linkNames(mainNav())).toEqual(['Dashboard', 'Attendance', 'Employees']);
+    expect(linkNames(mainNav())).toEqual(['Dashboard', 'Attendance', 'Requests', 'Employees']);
   });
 
-  it.each<Role>(['Manager', 'Employee'])('shows %s the Dashboard and Attendance links', (role) => {
+  it.each<Role>(['Manager', 'Employee'])('shows %s the Dashboard, Attendance and Requests links', (role) => {
     renderApp(role);
 
-    expect(linkNames(mainNav())).toEqual(['Dashboard', 'Attendance']);
+    expect(linkNames(mainNav())).toEqual(['Dashboard', 'Attendance', 'Requests']);
   });
 
   it.each<Role>(['Employee', 'Manager', 'HR Admin'])(
@@ -87,7 +87,7 @@ describe('Top navigation', () => {
     fireEvent.click(menuButton);
 
     const mobileNav = screen.getByRole('navigation', { name: 'Mobile navigation' });
-    expect(linkNames(mobileNav)).toEqual(['Dashboard', 'Attendance']);
+    expect(linkNames(mobileNav)).toEqual(['Dashboard', 'Attendance', 'Requests']);
     expect(menuButton.getAttribute('aria-expanded')).toBe('true');
 
     fireEvent.click(within(mobileNav).getByRole('link', { name: 'Dashboard' }));

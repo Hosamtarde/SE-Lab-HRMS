@@ -12,6 +12,7 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { label: 'Dashboard', to: '/', minRole: 'Employee' },
   { label: 'Attendance', to: '/attendance', minRole: 'Employee' },
+  { label: 'Requests', to: '/requests', minRole: 'Employee' },
   // "Add employee" is opened from the Employees page.
   { label: 'Employees', to: '/employees', minRole: 'HR Admin' },
 ];

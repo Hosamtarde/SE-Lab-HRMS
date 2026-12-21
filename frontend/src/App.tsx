@@ -11,6 +11,7 @@ import { EmployeesPage } from './pages/EmployeesPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { RequestsPage } from './pages/RequestsPage';
 
 export function App() {
   return (
@@ -58,6 +59,14 @@ export function App() {
             element={
               <ProtectedRoute>
                 <AttendancePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/requests"
+            element={
+              <ProtectedRoute>
+                <RequestsPage />
               </ProtectedRoute>
             }
           />
