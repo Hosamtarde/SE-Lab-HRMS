@@ -41,6 +41,9 @@ docker compose up --build
 - MySQL is published on host port 3307 so it does not clash with a local MySQL (e.g. XAMPP).
   Inside the Docker network the backend connects to host `db`, port 3306.
 - Databases: `hrms` (application) and `hrms_test` (integration tests).
+- Timezone: the backend runs with `TZ=Asia/Hebron` (set in `docker-compose.yml`; change it with
+  `TZ` in `.env`). Attendance dates and check-in and check-out times come from the server clock
+  in this timezone, never from the browser.
 
 Stop with `docker compose down` (add `-v` to also delete the database volume).
 
