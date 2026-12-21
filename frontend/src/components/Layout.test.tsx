@@ -51,25 +51,25 @@ describe('Layout header', () => {
 });
 
 describe('Layout navigation', () => {
-  it('shows the Add employee link to the HR Admin', () => {
+  it('shows the Employees link to the HR Admin', () => {
     storeUser('HR Admin');
     renderHome();
 
-    const link = screen.getByRole('link', { name: 'Add employee' });
-    expect(link.getAttribute('href')).toBe('/employees/new');
+    const link = screen.getByRole('link', { name: 'Employees' });
+    expect(link.getAttribute('href')).toBe('/employees');
   });
 
-  it.each(['Manager', 'Employee'])('hides the Add employee link from %s', (role) => {
+  it.each(['Manager', 'Employee'])('hides the Employees link from %s', (role) => {
     storeUser(role);
     renderHome();
 
     screen.getByRole('link', { name: 'Dashboard' });
-    expect(screen.queryByRole('link', { name: 'Add employee' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Employees' })).toBeNull();
   });
 
-  it('hides the Add employee link when logged out', () => {
+  it('hides the Employees link when logged out', () => {
     renderHome();
 
-    expect(screen.queryByRole('link', { name: 'Add employee' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Employees' })).toBeNull();
   });
 });
