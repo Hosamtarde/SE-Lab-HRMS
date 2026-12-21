@@ -27,6 +27,8 @@ const DUPLICATE_EMAIL = 'An employee with this email already exists';
 const NOT_FOUND = 'Employee not found';
 const NO_CHANGES = 'Send at least one field to update';
 const OWN_ROLE = 'You cannot change your own role';
+const OWN_ACCOUNT = 'You cannot deactivate your own account';
+const ALREADY_INACTIVE = 'Employee is already deactivated';
 
 export interface EmployeeResponse {
   userId: number;
@@ -171,6 +173,22 @@ export class EmployeesService {
       });
     } catch (error) {
       throw this.toSafeError(error, 'Updating');
+    }
+    return this.findOne(userId);
+  }
+
+  // BR-04: an employee is never deleted, only deactivated.
+  async deactivate(
+    userId: number,
+    currentUser: AuthenticatedUser,
+  ): Promise<EmployeeDetails> {
+    const current = await this.findOne(userId);
+    // Keeps at least one active HR Admin: nobody can deactivate themselves.
+    if (userId === currentUser.userId) {
+      throw new BadRequestException(OWN_ACCOUNT);
+    }
+    if (!current.status || !(await this.employees.deactivateUser(userId))) {
+      throw new ConflictException(ALREADY_INACTIVE);
     }
     return this.findOne(userId);
   }
