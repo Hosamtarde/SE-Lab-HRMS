@@ -41,7 +41,7 @@ Import from `../components/ui`.
 
 | Component | When to use |
 |---|---|
-| `Button` | Every action. `variant`: `primary` (the main action, one per form), `secondary` (other actions), `dangerOutline` (destructive or leaving actions such as Logout, Reject). `loading` shows a spinner and disables the button. `icon` takes a lucide icon. |
+| `Button` | Every action. `variant`: `primary` (the main action, one per form), `secondary` (other actions), `dangerOutline` (destructive or leaving actions such as Logout, Reject), `danger` (only the confirm button of a destructive `ConfirmDialog`). `loading` shows a spinner and disables the button. `icon` takes a lucide icon. |
 | `ButtonLink` | Navigation that looks like a button (for example "Back to dashboard"). |
 | `Field` | Wraps one control. Gives it the label, an optional `hint` and the inline `error`, and links them with `id`, `aria-describedby` and `aria-invalid`. Do not set the `id` yourself. |
 | `Input` | Text, email, password, date and number fields. `leading` puts an icon inside the field. |
@@ -51,6 +51,7 @@ Import from `../components/ui`.
 | `Panel` | A white card with an optional `title`, `description` and `actions`. Group form sections and page blocks in panels. |
 | `EmptyState` | A list or page with nothing to show yet (icon, title, description, optional action). |
 | `ErrorState` | A page or panel that could not be loaded or opened (`role="alert"`, optional `onRetry`). |
+| `ConfirmDialog` | A modal that confirms a destructive action (`title`, `message`, `confirmLabel`, `loading`, `error`, `onConfirm`, `onCancel`). Escape closes it, Tab stays inside it, and focus returns to the button that opened it. Show the server error through `error`. |
 
 Other shared pieces:
 

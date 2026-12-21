@@ -87,6 +87,7 @@ describe('EmployeesService', () => {
     findProfile: jest.fn(),
     updateUser: jest.fn(),
     updateProfile: jest.fn(),
+    deactivateUser: jest.fn(),
   };
   const departments = { findAll: jest.fn(), exists: jest.fn() };
   const dataSource = { transaction: jest.fn() };
@@ -474,6 +475,96 @@ describe('EmployeesService', () => {
       expect(log.mock.calls).toEqual([
         ['Updating an employee failed with database error ER_LOCK_DEADLOCK'],
       ]);
+    });
+  });
+
+  describe('deactivate', () => {
+    function inactive(userId: number): EmployeeProfile {
+      const result = profile(userId, Role.Employee);
+      result.user.status = false;
+      return result;
+    }
+
+    async function expectDeactivateRejected(
+      userId: number,
+      type: unknown,
+      message: string,
+    ) {
+      const error = await service
+        .deactivate(userId, ADMIN)
+        .catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(type);
+      expect((error as Error).message).toBe(message);
+    }
+
+    it('sets the status to inactive and returns the employee', async () => {
+      employees.findProfile
+        .mockResolvedValueOnce(profile(12, Role.Employee))
+        .mockResolvedValueOnce(inactive(12));
+      employees.deactivateUser.mockResolvedValue(true);
+
+      const result = await service.deactivate(12, ADMIN);
+
+      expect(employees.deactivateUser).toHaveBeenCalledWith(12);
+      // Same shape as GET /api/employees/:id, without a password.
+      expect(result).toEqual({
+        userId: 12,
+        firstName: 'Sara',
+        lastName: 'Ahmad',
+        email: 'sara@company.com',
+        role: Role.Employee,
+        status: false,
+        position: 'Accountant',
+        hireDate: '2026-01-15',
+        departmentId: 3,
+        departmentName: 'Finance',
+        managerId: 2,
+        managerName: 'Team Manager',
+      });
+    });
+
+    it('answers 404 for an unknown employee', async () => {
+      employees.findProfile.mockResolvedValue(null);
+
+      await expectDeactivateRejected(
+        999,
+        NotFoundException,
+        'Employee not found',
+      );
+      expect(employees.deactivateUser).not.toHaveBeenCalled();
+    });
+
+    it('answers 400 when the HR Admin deactivates their own account', async () => {
+      employees.findProfile.mockResolvedValue(profile(1, Role.HRAdmin));
+
+      await expectDeactivateRejected(
+        1,
+        BadRequestException,
+        'You cannot deactivate your own account',
+      );
+      expect(employees.deactivateUser).not.toHaveBeenCalled();
+    });
+
+    it('answers 409 when the employee is already inactive', async () => {
+      employees.findProfile.mockResolvedValue(inactive(12));
+
+      await expectDeactivateRejected(
+        12,
+        ConflictException,
+        'Employee is already deactivated',
+      );
+      expect(employees.deactivateUser).not.toHaveBeenCalled();
+    });
+
+    it('answers 409 when another request deactivated the employee first', async () => {
+      employees.findProfile.mockResolvedValue(profile(12, Role.Employee));
+      employees.deactivateUser.mockResolvedValue(false);
+
+      await expectDeactivateRejected(
+        12,
+        ConflictException,
+        'Employee is already deactivated',
+      );
     });
   });
 });

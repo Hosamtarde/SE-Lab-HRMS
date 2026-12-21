@@ -52,6 +52,15 @@ export class EmployeesController {
     return this.employeesService.findOne(id);
   }
 
+  // BR-04: sets the status to inactive; no body, nothing is deleted.
+  @Patch(':id/deactivate')
+  deactivate(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() request: { user: AuthenticatedUser },
+  ): Promise<EmployeeDetails> {
+    return this.employeesService.deactivate(id, request.user);
+  }
+
   @Patch(':id')
   update(
     @Param('id', ParseIntPipe) id: number,

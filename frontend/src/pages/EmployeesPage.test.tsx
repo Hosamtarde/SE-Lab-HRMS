@@ -81,7 +81,7 @@ describe('EmployeesPage', () => {
       'Finance',
       'Team Manager',
       'Active',
-      'Edit',
+      'EditDeactivate',
     ]);
     within(rows[1]).getByText('Inactive');
 
@@ -140,5 +140,123 @@ describe('EmployeesPage', () => {
 
     screen.getByText('You do not have permission to view this page.');
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  describe('deactivate', () => {
+    // Sara is active, Team Manager is inactive, System Admin is the signed-in user.
+    const OWN_ROW = {
+      ...EMPLOYEES[0],
+      userId: 1,
+      firstName: 'System',
+      lastName: 'Admin',
+      email: 'admin@company.com',
+      role: 'HR Admin',
+    };
+    const LIST = [...EMPLOYEES, OWN_ROW];
+    const DEACTIVATED = [{ ...EMPLOYEES[0], status: false }, EMPLOYEES[1], OWN_ROW];
+
+    const deactivateCalls = () =>
+      fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/deactivate'));
+
+    async function openDialog() {
+      renderPage();
+      await screen.findByRole('table');
+      const action = screen.getByRole('button', { name: 'Deactivate Sara Ahmad' });
+      action.focus();
+      fireEvent.click(action);
+      return screen.getByRole('dialog', { name: 'Deactivate employee' });
+    }
+
+    beforeEach(() => {
+      fetchMock.mockImplementation(async () => json(LIST));
+    });
+
+    it('shows the action only for active employees other than the signed-in user', async () => {
+      renderPage();
+      await screen.findByRole('table');
+
+      screen.getByRole('button', { name: 'Deactivate Sara Ahmad' });
+      expect(screen.queryByRole('button', { name: 'Deactivate Team Manager' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Deactivate System Admin' })).toBeNull();
+      // The other actions stay on those rows.
+      screen.getByRole('link', { name: 'Edit Team Manager' });
+      screen.getByRole('link', { name: 'Edit System Admin' });
+    });
+
+    it('opens a dialog with the name, and Cancel closes it without a request', async () => {
+      const dialog = await openDialog();
+
+      within(dialog).getByText('Sara Ahmad');
+      expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(deactivateCalls()).toHaveLength(0);
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: 'Deactivate Sara Ahmad' }),
+      );
+    });
+
+    it('closes with Escape without a request', async () => {
+      const dialog = await openDialog();
+
+      fireEvent.keyDown(dialog, { key: 'Escape' });
+
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(deactivateCalls()).toHaveLength(0);
+    });
+
+    it('sends the request, reloads the list and shows a success message', async () => {
+      let finish: (response: Response) => void = () => {};
+      fetchMock.mockImplementation(async (url) => {
+        if (String(url).endsWith('/deactivate')) {
+          return new Promise<Response>((resolve) => {
+            finish = resolve;
+          });
+        }
+        return json(deactivateCalls().length > 0 ? DEACTIVATED : LIST);
+      });
+      const dialog = await openDialog();
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Deactivate' }));
+
+      // The confirm button shows the loading state while the request runs.
+      const confirm = within(dialog).getByRole('button', { name: 'Deactivate' });
+      expect(confirm.getAttribute('aria-busy')).toBe('true');
+      expect((confirm as HTMLButtonElement).disabled).toBe(true);
+      expect(deactivateCalls()).toEqual([
+        ['/api/employees/12/deactivate', expect.objectContaining({ method: 'PATCH' })],
+      ]);
+
+      finish(json({ ...EMPLOYEES[0], status: false, departmentId: 3, managerId: 2 }));
+
+      await screen.findByText('Employee Sara Ahmad was deactivated.');
+      expect(screen.queryByRole('dialog')).toBeNull();
+      const table = await screen.findByRole('table');
+      const listCalls = fetchMock.mock.calls.filter(([url]) => url === '/api/employees');
+      expect(listCalls).toHaveLength(2);
+
+      const saraRow = within(table).getByRole('rowheader', { name: 'Sara Ahmad' }).closest('tr');
+      within(saraRow as HTMLElement).getByText('Inactive');
+      expect(screen.queryByRole('button', { name: 'Deactivate Sara Ahmad' })).toBeNull();
+    });
+
+    it('shows the server error inside the dialog and keeps it open', async () => {
+      fetchMock.mockImplementation(async (url) =>
+        String(url).endsWith('/deactivate')
+          ? json({ message: 'Employee is already deactivated' }, 409)
+          : json(LIST),
+      );
+      const dialog = await openDialog();
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Deactivate' }));
+
+      const alert = await within(dialog).findByRole('alert');
+      within(alert).getByText('Employee is already deactivated');
+      screen.getByRole('dialog', { name: 'Deactivate employee' });
+      expect(screen.queryByText(/was deactivated/)).toBeNull();
+      expect((within(dialog).getByRole('button', { name: 'Deactivate' }) as HTMLButtonElement).disabled).toBe(false);
+    });
   });
 });

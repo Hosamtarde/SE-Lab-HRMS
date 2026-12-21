@@ -1,15 +1,23 @@
 import type { LucideIcon } from 'lucide-react';
 import type { EmployeeListItem } from '../../api/employees';
 import type { Role } from '../../auth/AuthContext';
-import { Badge, ButtonLink, type BadgeTone } from '../ui';
+import { Badge, Button, ButtonLink, type BadgeTone, type ButtonVariant } from '../ui';
 
-// A link shown in the actions cell of every row. Add an entry to show
-// another action; the table itself does not change.
-export interface EmployeeRowAction {
+interface RowActionBase {
   label: string;
   icon?: LucideIcon;
-  to: (employee: EmployeeListItem) => string;
+  variant?: ButtonVariant;
+  // Leave out to show the action on every row.
+  visible?: (employee: EmployeeListItem) => boolean;
 }
+
+// An action in the actions cell of a row: a link (to) or a button (onSelect).
+// Add an entry to show another action; the table itself does not change.
+export type EmployeeRowAction = RowActionBase &
+  (
+    | { to: (employee: EmployeeListItem) => string; onSelect?: never }
+    | { onSelect: (employee: EmployeeListItem) => void; to?: never }
+  );
 
 const ROLE_TONES: Record<Role, BadgeTone> = {
   Employee: 'neutral',
@@ -63,18 +71,29 @@ export function EmployeeTable({ employees, actions }: EmployeeTableProps) {
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex justify-end gap-2">
-                    {actions.map((action) => (
-                      <ButtonLink
-                        key={action.label}
-                        to={action.to(employee)}
-                        variant="secondary"
-                        size="sm"
-                        icon={action.icon}
-                        aria-label={`${action.label} ${name}`}
-                      >
-                        {action.label}
-                      </ButtonLink>
-                    ))}
+                    {actions
+                      .filter((action) => action.visible?.(employee) ?? true)
+                      .map((action) => {
+                        const shared = {
+                          variant: action.variant ?? 'secondary',
+                          size: 'sm',
+                          icon: action.icon,
+                          'aria-label': `${action.label} ${name}`,
+                        } as const;
+                        return action.to ? (
+                          <ButtonLink key={action.label} to={action.to(employee)} {...shared}>
+                            {action.label}
+                          </ButtonLink>
+                        ) : (
+                          <Button
+                            key={action.label}
+                            onClick={() => action.onSelect(employee)}
+                            {...shared}
+                          >
+                            {action.label}
+                          </Button>
+                        );
+                      })}
                   </div>
                 </td>
               </tr>

@@ -95,6 +95,16 @@ export class EmployeesRepository {
     });
   }
 
+  // BR-04: the rows stay, only the status changes. Returns false when the
+  // user was already inactive, so two calls at the same time cannot both succeed.
+  async deactivateUser(userId: number): Promise<boolean> {
+    const result = await this.users.update(
+      { userId, status: true },
+      { status: false },
+    );
+    return (result.affected ?? 0) > 0;
+  }
+
   // The create and update methods take the manager of the caller's transaction.
   createUser(transaction: EntityManager, data: NewUser): Promise<User> {
     return transaction.save(User, data);

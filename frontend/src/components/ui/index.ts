@@ -1,5 +1,6 @@
 export { Badge, type BadgeTone } from './Badge';
 export { Button, ButtonLink, type ButtonSize, type ButtonVariant } from './Button';
+export { ConfirmDialog } from './ConfirmDialog';
 export { Field } from './Field';
 export { Input } from './Input';
 export { Panel } from './Panel';

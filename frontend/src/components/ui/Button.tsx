@@ -4,7 +4,7 @@ import type { LucideIcon } from 'lucide-react';
 import { cn } from '../../lib/cn';
 import { Spinner } from './Spinner';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'dangerOutline';
+export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'dangerOutline';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
 const variants: Record<ButtonVariant, string> = {
@@ -12,6 +12,8 @@ const variants: Record<ButtonVariant, string> = {
     'bg-brand-700 text-white shadow-sm hover:bg-brand-800 active:bg-brand-900 disabled:bg-brand-300 disabled:text-brand-950 disabled:shadow-none',
   secondary:
     'border border-ink-200 bg-white text-ink-800 shadow-sm hover:border-ink-300 hover:bg-ink-50 active:bg-ink-100 disabled:text-ink-500',
+  danger:
+    'bg-danger text-white shadow-sm hover:bg-danger-hover active:bg-danger-hover disabled:opacity-60 disabled:shadow-none',
   dangerOutline:
     'border border-danger-border bg-white text-danger hover:bg-danger-bg active:bg-danger-bg disabled:opacity-60',
 };
