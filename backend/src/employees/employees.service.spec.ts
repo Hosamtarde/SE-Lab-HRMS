@@ -88,6 +88,7 @@ describe('EmployeesService', () => {
     updateUser: jest.fn(),
     updateProfile: jest.fn(),
     deactivateUser: jest.fn(),
+    updateAssignment: jest.fn(),
   };
   const departments = { findAll: jest.fn(), exists: jest.fn() };
   const dataSource = { transaction: jest.fn() };
@@ -472,6 +473,156 @@ describe('EmployeesService', () => {
         InternalServerErrorException,
         'Internal Server Error',
       );
+      expect(log.mock.calls).toEqual([
+        ['Updating an employee failed with database error ER_LOCK_DEADLOCK'],
+      ]);
+    });
+  });
+
+  describe('assign', () => {
+    const ASSIGNMENT = { departmentId: 4, managerId: 7 };
+
+    // The profile after the update, with the new department and manager.
+    function assigned(userId: number, role: Role): EmployeeProfile {
+      const result = profile(userId, role);
+      result.departmentId = 4;
+      result.department = { departmentId: 4, departmentName: 'Sales' };
+      result.managerId = 7;
+      result.manager = {
+        userId: 7,
+        firstName: 'Omar',
+        lastName: 'Khalil',
+      } as EmployeeProfile['manager'];
+      return result;
+    }
+
+    async function expectAssignRejected(
+      userId: number,
+      dto: typeof ASSIGNMENT,
+      type: unknown,
+      message: string,
+    ) {
+      const error = await service.assign(userId, dto).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(type);
+      expect((error as Error).message).toBe(message);
+      expect(employees.updateAssignment).not.toHaveBeenCalled();
+    }
+
+    beforeEach(() => {
+      employees.findProfile
+        .mockResolvedValueOnce(profile(12, Role.Employee))
+        .mockResolvedValueOnce(assigned(12, Role.Employee));
+    });
+
+    it('updates only the department and the manager and returns the employee', async () => {
+      const result = await service.assign(12, ASSIGNMENT);
+
+      expect(departments.exists).toHaveBeenCalledWith(4);
+      expect(employees.isActiveManager).toHaveBeenCalledWith(7);
+      expect(employees.updateAssignment).toHaveBeenCalledTimes(1);
+      expect(employees.updateAssignment).toHaveBeenCalledWith(12, ASSIGNMENT);
+      expect(employees.updateUser).not.toHaveBeenCalled();
+      expect(employees.updateProfile).not.toHaveBeenCalled();
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+      // Same shape as GET /api/employees/:id, without a password.
+      expect(result).toEqual({
+        userId: 12,
+        firstName: 'Sara',
+        lastName: 'Ahmad',
+        email: 'sara@company.com',
+        role: Role.Employee,
+        status: true,
+        position: 'Accountant',
+        hireDate: '2026-01-15',
+        departmentId: 4,
+        departmentName: 'Sales',
+        managerId: 7,
+        managerName: 'Omar Khalil',
+      });
+    });
+
+    it('answers 404 for an unknown employee', async () => {
+      employees.findProfile.mockReset();
+      employees.findProfile.mockResolvedValue(null);
+
+      await expectAssignRejected(
+        999,
+        ASSIGNMENT,
+        NotFoundException,
+        'Employee not found',
+      );
+      expect(departments.exists).not.toHaveBeenCalled();
+    });
+
+    it('answers 400 for an unknown department', async () => {
+      departments.exists.mockResolvedValue(false);
+
+      await expectAssignRejected(
+        12,
+        ASSIGNMENT,
+        BadRequestException,
+        'Department not found',
+      );
+    });
+
+    // isActiveManager is false for an unknown user, an inactive user and a
+    // user with the Employee role.
+    it.each(['not found', 'inactive', 'an Employee'])(
+      'answers 400 when the manager is %s',
+      async () => {
+        employees.isActiveManager.mockResolvedValue(false);
+
+        await expectAssignRejected(
+          12,
+          ASSIGNMENT,
+          BadRequestException,
+          'The selected manager must be an active Manager or HR Admin',
+        );
+        expect(employees.isActiveManager).toHaveBeenCalledWith(7);
+      },
+    );
+
+    it.each([Role.Employee, Role.Manager])(
+      'answers 400 when a %s is their own manager',
+      async (role) => {
+        employees.findProfile.mockReset();
+        employees.findProfile.mockResolvedValue(profile(12, role));
+
+        await expectAssignRejected(
+          12,
+          { departmentId: 4, managerId: 12 },
+          BadRequestException,
+          'An employee cannot be their own manager',
+        );
+      },
+    );
+
+    it('lets an HR Admin be their own manager', async () => {
+      employees.findProfile.mockReset();
+      employees.findProfile
+        .mockResolvedValueOnce(profile(1, Role.HRAdmin))
+        .mockResolvedValueOnce(profile(1, Role.HRAdmin));
+
+      await service.assign(1, { departmentId: 4, managerId: 1 });
+
+      expect(employees.isActiveManager).toHaveBeenCalledWith(1);
+      expect(employees.updateAssignment).toHaveBeenCalledWith(1, {
+        departmentId: 4,
+        managerId: 1,
+      });
+    });
+
+    it('does not expose or log query data when the database fails', async () => {
+      const log = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+      employees.updateAssignment.mockRejectedValue(
+        queryError('ER_LOCK_DEADLOCK'),
+      );
+
+      const error = await service
+        .assign(12, ASSIGNMENT)
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(InternalServerErrorException);
       expect(log.mock.calls).toEqual([
         ['Updating an employee failed with database error ER_LOCK_DEADLOCK'],
       ]);
