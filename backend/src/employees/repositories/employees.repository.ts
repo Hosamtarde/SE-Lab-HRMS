@@ -22,6 +22,10 @@ export type UserChanges = Partial<
 export type ProfileChanges = Partial<
   Pick<EmployeeProfile, 'position' | 'hireDate'>
 >;
+export type AssignmentChanges = Pick<
+  EmployeeProfile,
+  'departmentId' | 'managerId'
+>;
 
 // The profile with its user, department and manager, never a password.
 const PROFILE_SELECT = {
@@ -103,6 +107,14 @@ export class EmployeesRepository {
       { status: false },
     );
     return (result.affected ?? 0) > 0;
+  }
+
+  // Writes only department_id and manager_id of the profile row.
+  async updateAssignment(
+    userId: number,
+    { departmentId, managerId }: AssignmentChanges,
+  ): Promise<void> {
+    await this.profiles.update({ userId }, { departmentId, managerId });
   }
 
   // The create and update methods take the manager of the caller's transaction.

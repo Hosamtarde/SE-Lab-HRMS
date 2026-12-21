@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { CircleCheck, Pencil, UserMinus, UserPlus, Users } from 'lucide-react';
+import { CircleCheck, Network, Pencil, UserMinus, UserPlus, Users } from 'lucide-react';
 import { apiRequest } from '../api/client';
 import type { EmployeeDetails, EmployeeListItem } from '../api/employees';
 import { useAuth } from '../auth/AuthContext';
@@ -37,6 +37,11 @@ export function EmployeesPage() {
   const rowActions = useMemo<EmployeeRowAction[]>(
     () => [
       { label: 'Edit', icon: Pencil, to: (employee) => `/employees/${employee.userId}/edit` },
+      {
+        label: 'Department and manager',
+        icon: Network,
+        to: (employee) => `/employees/${employee.userId}/assignment`,
+      },
       {
         label: 'Deactivate',
         icon: UserMinus,
