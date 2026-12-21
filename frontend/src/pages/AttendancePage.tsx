@@ -13,6 +13,14 @@ type Action = 'check-in' | 'check-out';
 // HH:MM:SS from the server, shown as HH:MM.
 const shortTime = (time: string) => time.slice(0, 5);
 
+// Decimal hours from the server shown as "7 h 32 min", or "45 min" under one hour.
+function formatWorkingHours(hours: number): string {
+  const totalMinutes = Math.round(hours * 60);
+  const wholeHours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return wholeHours === 0 ? `${minutes} min` : `${wholeHours} h ${minutes} min`;
+}
+
 // YYYY-MM-DD read as a local day, so the date never moves with the timezone.
 function longDate(date: string): string {
   const [year, month, day] = date.split('-').map(Number);
@@ -131,6 +139,14 @@ function TodayCard({ initial }: { initial: AttendanceToday }) {
             {today.checkOutTime && today.checkInTime && (
               <span className="text-sm text-ink-600">
                 Checked in at {shortTime(today.checkInTime)}
+              </span>
+            )}
+            {today.checkOutTime && today.workingHours !== null && (
+              <span className="text-sm text-ink-600">
+                Hours worked today:{' '}
+                <strong className="font-semibold text-ink-900">
+                  {formatWorkingHours(today.workingHours)}
+                </strong>
               </span>
             )}
             {!today.checkInTime && (
