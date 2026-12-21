@@ -1,12 +1,20 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+} from '@nestjs/common';
 import {
   AttendanceRecordResponse,
   AttendanceToday,
 } from './attendance.types';
 import { Clock } from './clock';
 import { AttendanceRecord } from './entities/attendance-record.entity';
-import { AttendanceRepository } from './repositories/attendance.repository';
+import {
+  AttendanceRepository,
+  isDuplicateRecordError,
+} from './repositories/attendance.repository';
 
+const ALREADY_CHECKED_IN = 'You have already checked in today';
 const NOT_CHECKED_IN = 'You must check in before you check out';
 const ALREADY_CHECKED_OUT = 'You have already checked out today';
 const CHECK_OUT_NOT_LATER =
@@ -30,40 +38,55 @@ export class AttendanceService {
     private readonly clock: Clock,
   ) {}
 
+  // BR-06: one check-in per user and day.
   async checkIn(userId: number): Promise<AttendanceRecordResponse> {
     const { date, time } = this.clock.now();
-    const record = await this.attendance.createCheckIn(userId, date, time);
-    return toResponse(record);
+    if (await this.attendance.findOfDay(userId, date)) {
+      throw new ConflictException(ALREADY_CHECKED_IN);
+    }
+
+    try {
+      const record = await this.attendance.createCheckIn(userId, date, time);
+      return toResponse(record);
+    } catch (error) {
+      // Another check-in of the same user wrote the record first.
+      if (isDuplicateRecordError(error)) {
+        throw new ConflictException(ALREADY_CHECKED_IN);
+      }
+      throw error;
+    }
   }
 
-  // BR-07: only after a check-in today, and later than the check-in time.
+  // BR-06: one check-out per user and day. BR-07: only after a check-in
+  // today, and later than the check-in time.
   async checkOut(userId: number): Promise<AttendanceRecordResponse> {
     const { date, time } = this.clock.now();
-    const open = await this.attendance.findLatestOpenOfDay(userId, date);
-    if (!open) {
-      const latest = await this.attendance.findLatestOfDay(userId, date);
-      throw new BadRequestException(
-        latest ? ALREADY_CHECKED_OUT : NOT_CHECKED_IN,
-      );
+    const record = await this.attendance.findOfDay(userId, date);
+    if (!record) {
+      throw new BadRequestException(NOT_CHECKED_IN);
+    }
+    if (record.checkOutTime) {
+      throw new ConflictException(ALREADY_CHECKED_OUT);
     }
     // HH:MM:SS strings of one day compare correctly as text.
-    if (!open.checkInTime || time <= open.checkInTime) {
+    if (!record.checkInTime || time <= record.checkInTime) {
       throw new BadRequestException(CHECK_OUT_NOT_LATER);
     }
 
-    const written = await this.attendance.setCheckOut(open.attendanceId, time);
+    const written = await this.attendance.setCheckOut(record.attendanceId, time);
     if (!written) {
-      throw new BadRequestException(ALREADY_CHECKED_OUT);
+      // Another check-out of the same user wrote its time first.
+      throw new ConflictException(ALREADY_CHECKED_OUT);
     }
-    return toResponse({ ...open, checkOutTime: time });
+    return toResponse({ ...record, checkOutTime: time });
   }
 
   async findToday(userId: number): Promise<AttendanceToday> {
     const { date } = this.clock.now();
-    const latest = await this.attendance.findLatestOfDay(userId, date);
-    if (!latest) {
+    const record = await this.attendance.findOfDay(userId, date);
+    if (!record) {
       return { attendanceDate: date, checkInTime: null, checkOutTime: null };
     }
-    return toResponse(latest);
+    return toResponse(record);
   }
 }
