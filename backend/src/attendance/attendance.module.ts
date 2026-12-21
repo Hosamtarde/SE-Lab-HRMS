@@ -10,6 +10,6 @@ import { AttendanceRepository } from './repositories/attendance.repository';
   imports: [TypeOrmModule.forFeature([AttendanceRecord])],
   controllers: [AttendanceController],
   providers: [AttendanceService, AttendanceRepository, Clock],
-  exports: [TypeOrmModule],
+  exports: [TypeOrmModule, Clock],
 })
 export class AttendanceModule {}
