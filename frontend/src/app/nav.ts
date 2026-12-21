@@ -11,7 +11,8 @@ export interface NavItem {
 // The only list of links in the top navigation. Add a page's link here.
 export const NAV_ITEMS: NavItem[] = [
   { label: 'Dashboard', to: '/', minRole: 'Employee' },
-  { label: 'Add employee', to: '/employees/new', minRole: 'HR Admin' },
+  // "Add employee" is opened from the Employees page.
+  { label: 'Employees', to: '/employees', minRole: 'HR Admin' },
 ];
 
 export function navItemsFor(role: Role): NavItem[] {

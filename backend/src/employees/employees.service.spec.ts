@@ -3,18 +3,23 @@ import {
   ConflictException,
   InternalServerErrorException,
   Logger,
+  NotFoundException,
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import * as bcrypt from 'bcrypt';
 import { DataSource, QueryFailedError } from 'typeorm';
 import { Role } from '../common/enums/role.enum';
 import { CreateEmployeeDto } from './dto/create-employee.dto';
+import { UpdateEmployeeDto } from './dto/update-employee.dto';
 import { EmployeesService } from './employees.service';
+import { EmployeeProfile } from './entities/employee-profile.entity';
 import { DepartmentsRepository } from './repositories/departments.repository';
 import {
   EmployeesRepository,
   NewProfile,
   NewUser,
+  ProfileChanges,
+  UserChanges,
 } from './repositories/employees.repository';
 
 const DTO: CreateEmployeeDto = {
@@ -28,6 +33,30 @@ const DTO: CreateEmployeeDto = {
   departmentId: 3,
   managerId: 2,
 };
+
+const ADMIN = { userId: 1, role: Role.HRAdmin };
+
+// A profile as the repository loads it, with its user, department and manager.
+function profile(userId: number, role: Role): EmployeeProfile {
+  return {
+    profileId: userId,
+    userId,
+    departmentId: 3,
+    managerId: 2,
+    position: 'Accountant',
+    hireDate: '2026-01-15',
+    user: {
+      userId,
+      firstName: 'Sara',
+      lastName: 'Ahmad',
+      email: 'sara@company.com',
+      role,
+      status: true,
+    },
+    department: { departmentId: 3, departmentName: 'Finance' },
+    manager: { userId: 2, firstName: 'Team', lastName: 'Manager' },
+  } as EmployeeProfile;
+}
 
 // Rows written by one fake transaction, kept only when it commits.
 interface Rows {
@@ -53,6 +82,11 @@ describe('EmployeesService', () => {
     isActiveManager: jest.fn(),
     createUser: jest.fn(),
     createProfile: jest.fn(),
+    emailUsedByOther: jest.fn(),
+    findAllProfiles: jest.fn(),
+    findProfile: jest.fn(),
+    updateUser: jest.fn(),
+    updateProfile: jest.fn(),
   };
   const departments = { findAll: jest.fn(), exists: jest.fn() };
   const dataSource = { transaction: jest.fn() };
@@ -212,5 +246,234 @@ describe('EmployeesService', () => {
 
     await expect(service.findDepartments()).resolves.toEqual(departmentList);
     await expect(service.findManagers()).resolves.toEqual(managerList);
+  });
+
+  describe('findAll and findOne', () => {
+    it('lists the employees with department and manager names', async () => {
+      employees.findAllProfiles.mockResolvedValue([profile(12, Role.Employee)]);
+
+      await expect(service.findAll()).resolves.toEqual([
+        {
+          userId: 12,
+          firstName: 'Sara',
+          lastName: 'Ahmad',
+          email: 'sara@company.com',
+          role: Role.Employee,
+          status: true,
+          position: 'Accountant',
+          hireDate: '2026-01-15',
+          departmentName: 'Finance',
+          managerName: 'Team Manager',
+        },
+      ]);
+    });
+
+    it('returns one employee with the department and manager ids', async () => {
+      employees.findProfile.mockResolvedValue(profile(12, Role.Employee));
+
+      await expect(service.findOne(12)).resolves.toMatchObject({
+        userId: 12,
+        departmentId: 3,
+        departmentName: 'Finance',
+        managerId: 2,
+        managerName: 'Team Manager',
+      });
+      expect(employees.findProfile).toHaveBeenCalledWith(12);
+    });
+
+    it('answers 404 for an unknown employee', async () => {
+      employees.findProfile.mockResolvedValue(null);
+
+      await expect(service.findOne(999)).rejects.toThrow(
+        new NotFoundException('Employee not found'),
+      );
+    });
+  });
+
+  describe('update', () => {
+    // Changes written by one fake transaction, kept only when it commits.
+    interface Updates {
+      users: UserChanges[];
+      profiles: ProfileChanges[];
+    }
+    let updated: Updates;
+
+    beforeEach(() => {
+      updated = { users: [], profiles: [] };
+      employees.findProfile.mockResolvedValue(profile(12, Role.Employee));
+      employees.emailUsedByOther.mockResolvedValue(false);
+      employees.updateUser.mockImplementation(
+        async (tx: Updates, _id: number, changes: UserChanges) => {
+          tx.users.push(changes);
+        },
+      );
+      employees.updateProfile.mockImplementation(
+        async (tx: Updates, _id: number, changes: ProfileChanges) => {
+          tx.profiles.push(changes);
+        },
+      );
+      dataSource.transaction.mockImplementation(
+        async (work: (tx: Updates) => Promise<unknown>) => {
+          const tx: Updates = { users: [], profiles: [] };
+          const result = await work(tx);
+          updated = tx;
+          return result;
+        },
+      );
+    });
+
+    async function expectUpdateRejected(
+      dto: UpdateEmployeeDto,
+      type: unknown,
+      message: string,
+      userId = 12,
+    ) {
+      const error = await service
+        .update(userId, dto, ADMIN)
+        .catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(type);
+      expect((error as Error).message).toBe(message);
+      expect(updated).toEqual({ users: [], profiles: [] });
+    }
+
+    it('updates the user and the profile in one transaction', async () => {
+      const result = await service.update(
+        12,
+        {
+          firstName: 'Sarah',
+          email: 'sarah@company.com',
+          role: Role.Manager,
+          position: 'Senior Accountant',
+          hireDate: '2026-02-01',
+        },
+        ADMIN,
+      );
+
+      expect(dataSource.transaction).toHaveBeenCalledTimes(1);
+      expect(employees.updateUser).toHaveBeenCalledWith(
+        expect.anything(),
+        12,
+        expect.anything(),
+      );
+      expect(updated).toEqual({
+        users: [
+          {
+            firstName: 'Sarah',
+            email: 'sarah@company.com',
+            role: Role.Manager,
+          },
+        ],
+        profiles: [{ position: 'Senior Accountant', hireDate: '2026-02-01' }],
+      });
+      expect(employees.emailUsedByOther).toHaveBeenCalledWith(
+        'sarah@company.com',
+        12,
+      );
+      // The employee is read again after the update and has no password.
+      expect(employees.findProfile).toHaveBeenCalledTimes(2);
+      expect(result).not.toHaveProperty('password');
+      expect(result.userId).toBe(12);
+    });
+
+    it('writes only the profile when only profile fields are sent', async () => {
+      await service.update(12, { position: 'Auditor' }, ADMIN);
+
+      expect(employees.updateUser).not.toHaveBeenCalled();
+      expect(updated.profiles).toEqual([{ position: 'Auditor' }]);
+    });
+
+    it('answers 404 for an unknown employee', async () => {
+      employees.findProfile.mockResolvedValue(null);
+
+      await expectUpdateRejected(
+        { firstName: 'Sarah' },
+        NotFoundException,
+        'Employee not found',
+      );
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+    });
+
+    it('answers 409 when the email belongs to another user', async () => {
+      employees.emailUsedByOther.mockResolvedValue(true);
+
+      await expectUpdateRejected(
+        { email: 'employee@hrms.local' },
+        ConflictException,
+        'An employee with this email already exists',
+      );
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+    });
+
+    it('answers 409 when another user takes the email at the same time', async () => {
+      employees.updateUser.mockRejectedValue(queryError('ER_DUP_ENTRY'));
+
+      await expectUpdateRejected(
+        { email: 'new@company.com' },
+        ConflictException,
+        'An employee with this email already exists',
+      );
+    });
+
+    it('keeps the own email of the employee', async () => {
+      await service.update(
+        12,
+        { email: 'sara@company.com', lastName: 'Saleh' },
+        ADMIN,
+      );
+
+      expect(employees.emailUsedByOther).toHaveBeenCalledWith(
+        'sara@company.com',
+        12,
+      );
+      expect(updated.users).toEqual([
+        { email: 'sara@company.com', lastName: 'Saleh' },
+      ]);
+    });
+
+    it('answers 400 when the HR Admin changes their own role', async () => {
+      employees.findProfile.mockResolvedValue(profile(1, Role.HRAdmin));
+
+      await expectUpdateRejected(
+        { role: Role.Employee },
+        BadRequestException,
+        'You cannot change your own role',
+        1,
+      );
+    });
+
+    it('lets the HR Admin edit their own data and send their own role', async () => {
+      employees.findProfile.mockResolvedValue(profile(1, Role.HRAdmin));
+
+      await service.update(1, { role: Role.HRAdmin, position: 'Head' }, ADMIN);
+
+      expect(updated.users).toEqual([{ role: Role.HRAdmin }]);
+      expect(updated.profiles).toEqual([{ position: 'Head' }]);
+    });
+
+    it.each([
+      ['an empty body', {}],
+      ['only undefined fields', { firstName: undefined, role: undefined }],
+    ])('answers 400 for %s', async (_case, dto) => {
+      await expectUpdateRejected(
+        dto,
+        BadRequestException,
+        'Send at least one field to update',
+      );
+      expect(employees.findProfile).not.toHaveBeenCalled();
+    });
+
+    it('does not expose or log query data when the database fails', async () => {
+      const log = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+      employees.updateProfile.mockRejectedValue(queryError('ER_LOCK_DEADLOCK'));
+
+      await expectUpdateRejected(
+        { firstName: 'Sarah', position: 'Auditor' },
+        InternalServerErrorException,
+        'Internal Server Error',
+      );
+      expect(log.mock.calls).toEqual([
+        ['Updating an employee failed with database error ER_LOCK_DEADLOCK'],
+      ]);
+    });
   });
 });

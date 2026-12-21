@@ -7,10 +7,7 @@ import { PageHeader } from '../components/layout/PageHeader';
 import { Loading } from '../components/Loading';
 import { Button, Field, Input, Panel, Select } from '../components/ui';
 import { useApi } from '../hooks/useApi';
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-const ROLES: Role[] = ['Employee', 'Manager', 'HR Admin'];
+import { emailError, hireDateError, roleError, ROLES, textError } from './employeeFormRules';
 
 const EMPTY_FORM = {
   firstName: '',
@@ -45,29 +42,6 @@ interface CreatedEmployee {
   lastName: string;
 }
 
-function textError(label: string, value: string): string | undefined {
-  if (!value.trim()) {
-    return `${label} is required.`;
-  }
-  if (value.trim().length > 50) {
-    return `${label} must be at most 50 characters.`;
-  }
-  return undefined;
-}
-
-function emailError(email: string): string | undefined {
-  if (!email) {
-    return 'Email is required.';
-  }
-  if (!EMAIL_PATTERN.test(email)) {
-    return 'Enter a valid email address.';
-  }
-  if (email.length > 100) {
-    return 'Email must be at most 100 characters.';
-  }
-  return undefined;
-}
-
 // The same rules as in the backend DTO.
 function validate(values: FormValues): FieldErrors {
   return {
@@ -76,9 +50,9 @@ function validate(values: FormValues): FieldErrors {
     email: emailError(values.email),
     password:
       values.password.length < 8 ? 'Password must be at least 8 characters.' : undefined,
-    role: values.role ? undefined : 'Role is required.',
+    role: roleError(values.role),
     position: textError('Position', values.position),
-    hireDate: DATE_PATTERN.test(values.hireDate) ? undefined : 'Enter a valid hire date.',
+    hireDate: hireDateError(values.hireDate),
     departmentId: values.departmentId ? undefined : 'Department is required.',
     managerId: values.managerId ? undefined : 'Manager is required.',
   };

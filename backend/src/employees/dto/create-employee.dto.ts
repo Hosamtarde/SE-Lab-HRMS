@@ -14,7 +14,7 @@ import {
 import { Role } from '../../common/enums/role.enum';
 
 // Trimmed first, so a value with only spaces counts as empty.
-const Trim = () =>
+export const Trim = () =>
   Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,
   );

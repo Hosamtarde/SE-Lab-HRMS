@@ -30,10 +30,10 @@ const linkNames = (nav: HTMLElement) =>
     .map((link) => link.textContent);
 
 describe('Top navigation', () => {
-  it('shows the HR Admin the Dashboard and Add employee links', () => {
+  it('shows the HR Admin the Dashboard and Employees links', () => {
     renderApp('HR Admin');
 
-    expect(linkNames(mainNav())).toEqual(['Dashboard', 'Add employee']);
+    expect(linkNames(mainNav())).toEqual(['Dashboard', 'Employees']);
   });
 
   it.each<Role>(['Manager', 'Employee'])('shows %s only the Dashboard link', (role) => {
@@ -42,14 +42,29 @@ describe('Top navigation', () => {
     expect(linkNames(mainNav())).toEqual(['Dashboard']);
   });
 
+  it.each(['/employees', '/employees/new', '/employees/2/edit'])(
+    'marks the Employees link as current on %s',
+    (path) => {
+      renderApp('HR Admin', path);
+
+      const nav = mainNav();
+      expect(within(nav).getByRole('link', { name: 'Employees' }).getAttribute('aria-current')).toBe(
+        'page',
+      );
+      expect(
+        within(nav).getByRole('link', { name: 'Dashboard' }).hasAttribute('aria-current'),
+      ).toBe(false);
+    },
+  );
+
   it('marks the link of the open page as current', () => {
-    renderApp('HR Admin', '/employees/new');
+    renderApp('HR Admin', '/');
 
     const nav = mainNav();
-    expect(within(nav).getByRole('link', { name: 'Add employee' }).getAttribute('aria-current')).toBe(
+    expect(within(nav).getByRole('link', { name: 'Dashboard' }).getAttribute('aria-current')).toBe(
       'page',
     );
-    expect(within(nav).getByRole('link', { name: 'Dashboard' }).hasAttribute('aria-current')).toBe(
+    expect(within(nav).getByRole('link', { name: 'Employees' }).hasAttribute('aria-current')).toBe(
       false,
     );
   });
