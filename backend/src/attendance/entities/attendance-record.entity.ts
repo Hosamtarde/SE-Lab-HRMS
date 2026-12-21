@@ -10,7 +10,8 @@ import {
 import { User } from '../../employees/entities/user.entity';
 
 @Entity('attendance_records')
-@Index(['userId', 'attendanceDate'])
+// BR-06: at most one record per user and day.
+@Index(['userId', 'attendanceDate'], { unique: true })
 export class AttendanceRecord {
   @PrimaryGeneratedColumn({ name: 'attendance_id', type: 'int' })
   attendanceId: number;

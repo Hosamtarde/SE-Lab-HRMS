@@ -141,18 +141,54 @@ describe('AttendancePage', () => {
     expect(within(todayPanel()).queryByRole('button')).toBeNull();
   });
 
-  it('shows the server error and refreshes the card', async () => {
+  describe('a 409 from the server (for example the page is open in two tabs)', () => {
+    it('on check-in shows the message and reloads the card', async () => {
+      replies['POST /api/attendance/check-in'] = () =>
+        json({ statusCode: 409, message: 'You have already checked in today', error: 'Conflict' }, 409);
+      todayReplies = [() => json(NONE), () => json(CHECKED_IN)];
+      renderPage();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Check in' }));
+
+      const alert = await screen.findByRole('alert');
+      within(alert).getByText('You have already checked in today');
+      await within(todayPanel()).findByText('Checked in at 08:30');
+      within(todayPanel()).getByRole('button', { name: 'Check out' });
+      expect(within(todayPanel()).queryByRole('button', { name: 'Check in' })).toBeNull();
+      expect(screen.queryByText(/^Checked in at 08:30\.$/)).toBeNull();
+      expect(callsTo('GET', '/api/attendance/today')).toHaveLength(2);
+    });
+
+    it('on check-out shows the message and reloads the card', async () => {
+      replies['POST /api/attendance/check-out'] = () =>
+        json({ statusCode: 409, message: 'You have already checked out today', error: 'Conflict' }, 409);
+      todayReplies = [() => json(CHECKED_IN), () => json(CHECKED_OUT)];
+      renderPage('HR Admin');
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Check out' }));
+
+      const alert = await screen.findByRole('alert');
+      within(alert).getByText('You have already checked out today');
+      await within(todayPanel()).findByText('Checked out at 16:45');
+      within(todayPanel()).getByText('You have checked out for today.');
+      expect(within(todayPanel()).queryByRole('button')).toBeNull();
+      expect(screen.queryByText(/^Checked out at 16:45\.$/)).toBeNull();
+      expect(callsTo('GET', '/api/attendance/today')).toHaveLength(2);
+    });
+  });
+
+  it('shows a 400 from the server and refreshes the card', async () => {
     replies['POST /api/attendance/check-out'] = () =>
-      json({ statusCode: 400, message: 'You have already checked out today' }, 400);
-    todayReplies = [() => json(CHECKED_IN), () => json(CHECKED_OUT)];
-    renderPage('HR Admin');
+      json({ statusCode: 400, message: 'You must check in before you check out' }, 400);
+    todayReplies = [() => json(CHECKED_IN), () => json(NONE)];
+    renderPage('Manager');
 
     fireEvent.click(await screen.findByRole('button', { name: 'Check out' }));
 
     const alert = await screen.findByRole('alert');
-    within(alert).getByText('You have already checked out today');
-    await within(todayPanel()).findByText('Checked out at 16:45');
-    expect(screen.queryByText(/^Checked out at 16:45\.$/)).toBeNull();
+    within(alert).getByText('You must check in before you check out');
+    await within(todayPanel()).findByText('Not checked in');
+    within(todayPanel()).getByRole('button', { name: 'Check in' });
   });
 
   it('shows an error state with a retry when today cannot be loaded', async () => {

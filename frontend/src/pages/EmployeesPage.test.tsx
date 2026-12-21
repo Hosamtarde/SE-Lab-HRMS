@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
@@ -258,13 +258,16 @@ describe('EmployeesPage', () => {
 
       await screen.findByText('Employee Sara Ahmad was deactivated.');
       expect(screen.queryByRole('dialog')).toBeNull();
-      const table = await screen.findByRole('table');
+      // The old list stays on screen until the reload starts, so the first
+      // table found can still be the old one. Waits for the reloaded row.
+      await waitFor(() => {
+        const saraRow = screen.getByRole('rowheader', { name: 'Sara Ahmad' }).closest('tr');
+        within(saraRow as HTMLElement).getByText('Inactive');
+      });
       const listCalls = fetchMock.mock.calls.filter(([url]) => url === '/api/employees');
       expect(listCalls).toHaveLength(2);
-
-      const saraRow = within(table).getByRole('rowheader', { name: 'Sara Ahmad' }).closest('tr');
-      within(saraRow as HTMLElement).getByText('Inactive');
       expect(screen.queryByRole('button', { name: 'Deactivate Sara Ahmad' })).toBeNull();
+      screen.getByText('Employee Sara Ahmad was deactivated.');
     });
 
     it('shows the server error inside the dialog and keeps it open', async () => {
