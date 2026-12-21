@@ -14,6 +14,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { Role } from '../common/enums/role.enum';
+import { AssignEmployeeDto } from './dto/assign-employee.dto';
 import { CreateEmployeeDto } from './dto/create-employee.dto';
 import { UpdateEmployeeDto } from './dto/update-employee.dto';
 import {
@@ -59,6 +60,15 @@ export class EmployeesController {
     @Req() request: { user: AuthenticatedUser },
   ): Promise<EmployeeDetails> {
     return this.employeesService.deactivate(id, request.user);
+  }
+
+  // BR-05: sets the department and the manager, both required.
+  @Patch(':id/assignment')
+  assign(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: AssignEmployeeDto,
+  ): Promise<EmployeeDetails> {
+    return this.employeesService.assign(id, dto);
   }
 
   @Patch(':id')
