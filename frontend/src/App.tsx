@@ -4,6 +4,7 @@ import { AuthProvider } from './auth/AuthContext';
 import { ProtectedRoute } from './auth/ProtectedRoute';
 import { Layout } from './components/Layout';
 import { AddEmployeePage } from './pages/AddEmployeePage';
+import { AttendancePage } from './pages/AttendancePage';
 import { EditEmployeePage } from './pages/EditEmployeePage';
 import { EmployeeAssignmentPage } from './pages/EmployeeAssignmentPage';
 import { EmployeesPage } from './pages/EmployeesPage';
@@ -49,6 +50,14 @@ export function App() {
             element={
               <ProtectedRoute allowedRoles={['HR Admin']}>
                 <EmployeeAssignmentPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/attendance"
+            element={
+              <ProtectedRoute>
+                <AttendancePage />
               </ProtectedRoute>
             }
           />

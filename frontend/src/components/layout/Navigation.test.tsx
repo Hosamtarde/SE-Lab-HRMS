@@ -30,17 +30,27 @@ const linkNames = (nav: HTMLElement) =>
     .map((link) => link.textContent);
 
 describe('Top navigation', () => {
-  it('shows the HR Admin the Dashboard and Employees links', () => {
+  it('shows the HR Admin the Dashboard, Attendance and Employees links', () => {
     renderApp('HR Admin');
 
-    expect(linkNames(mainNav())).toEqual(['Dashboard', 'Employees']);
+    expect(linkNames(mainNav())).toEqual(['Dashboard', 'Attendance', 'Employees']);
   });
 
-  it.each<Role>(['Manager', 'Employee'])('shows %s only the Dashboard link', (role) => {
+  it.each<Role>(['Manager', 'Employee'])('shows %s the Dashboard and Attendance links', (role) => {
     renderApp(role);
 
-    expect(linkNames(mainNav())).toEqual(['Dashboard']);
+    expect(linkNames(mainNav())).toEqual(['Dashboard', 'Attendance']);
   });
+
+  it.each<Role>(['Employee', 'Manager', 'HR Admin'])(
+    'links %s to the attendance page',
+    (role) => {
+      renderApp(role);
+
+      const link = within(mainNav()).getByRole('link', { name: 'Attendance' });
+      expect(link.getAttribute('href')).toBe('/attendance');
+    },
+  );
 
   it.each(['/employees', '/employees/new', '/employees/2/edit'])(
     'marks the Employees link as current on %s',
@@ -77,7 +87,7 @@ describe('Top navigation', () => {
     fireEvent.click(menuButton);
 
     const mobileNav = screen.getByRole('navigation', { name: 'Mobile navigation' });
-    expect(linkNames(mobileNav)).toEqual(['Dashboard']);
+    expect(linkNames(mobileNav)).toEqual(['Dashboard', 'Attendance']);
     expect(menuButton.getAttribute('aria-expanded')).toBe('true');
 
     fireEvent.click(within(mobileNav).getByRole('link', { name: 'Dashboard' }));
