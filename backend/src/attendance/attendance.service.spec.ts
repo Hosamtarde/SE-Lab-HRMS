@@ -1,5 +1,6 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { QueryFailedError } from 'typeorm';
 import { AttendanceService } from './attendance.service';
 import { Clock, LocalMoment } from './clock';
 import { AttendanceRecord } from './entities/attendance-record.entity';
@@ -19,14 +20,22 @@ function record(changes: Partial<AttendanceRecord> = {}): AttendanceRecord {
   } as AttendanceRecord;
 }
 
+// What TypeORM throws when MySQL rejects an insert on a unique index.
+function duplicateEntryError(): QueryFailedError {
+  const driverError = Object.assign(
+    new Error("Duplicate entry '12-2026-03-10' for key 'IDX_ea65ccd7b401c87400170af2d8'"),
+    { code: 'ER_DUP_ENTRY', errno: 1062 },
+  );
+  return new QueryFailedError('INSERT INTO attendance_records', [], driverError);
+}
+
 describe('AttendanceService', () => {
   let service: AttendanceService;
   let now: LocalMoment;
 
   const attendance = {
     createCheckIn: jest.fn(),
-    findLatestOfDay: jest.fn(),
-    findLatestOpenOfDay: jest.fn(),
+    findOfDay: jest.fn(),
     setCheckOut: jest.fn(),
   };
   const clock = { now: jest.fn(() => now) };
@@ -34,8 +43,7 @@ describe('AttendanceService', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     now = { date: TODAY, time: '16:45:10' };
-    attendance.findLatestOfDay.mockResolvedValue(null);
-    attendance.findLatestOpenOfDay.mockResolvedValue(null);
+    attendance.findOfDay.mockResolvedValue(null);
     attendance.setCheckOut.mockResolvedValue(true);
 
     const moduleRef = await Test.createTestingModule({
@@ -48,10 +56,14 @@ describe('AttendanceService', () => {
     service = moduleRef.get(AttendanceService);
   });
 
-  async function expectBadRequest(promise: Promise<unknown>, message: string) {
+  async function expectError(
+    promise: Promise<unknown>,
+    type: typeof BadRequestException | typeof ConflictException,
+    message: string,
+  ) {
     const error = await promise.catch((caught: unknown) => caught);
-    expect(error).toBeInstanceOf(BadRequestException);
-    expect((error as BadRequestException).message).toBe(message);
+    expect(error).toBeInstanceOf(type);
+    expect((error as Error).message).toBe(message);
   }
 
   describe('checkIn', () => {
@@ -61,6 +73,7 @@ describe('AttendanceService', () => {
 
       const result = await service.checkIn(USER_ID);
 
+      expect(attendance.findOfDay).toHaveBeenCalledWith(USER_ID, TODAY);
       expect(attendance.createCheckIn).toHaveBeenCalledWith(
         USER_ID,
         TODAY,
@@ -73,20 +86,75 @@ describe('AttendanceService', () => {
         checkOutTime: null,
       });
     });
+
+    it.each([
+      ['checked in', record()],
+      ['checked out', record({ checkOutTime: '12:00:00' })],
+    ])('answers 409 when the user has already %s today', async (_, existing) => {
+      attendance.findOfDay.mockResolvedValue(existing);
+
+      await expectError(
+        service.checkIn(USER_ID),
+        ConflictException,
+        'You have already checked in today',
+      );
+      expect(attendance.createCheckIn).not.toHaveBeenCalled();
+    });
+
+    it('answers 409 when the database rejects a duplicate record', async () => {
+      attendance.createCheckIn.mockRejectedValue(duplicateEntryError());
+
+      await expectError(
+        service.checkIn(USER_ID),
+        ConflictException,
+        'You have already checked in today',
+      );
+    });
+
+    it('passes on other database errors', async () => {
+      const failure = new QueryFailedError(
+        'INSERT INTO attendance_records',
+        [],
+        Object.assign(new Error('Lost connection'), { code: 'PROTOCOL_CONNECTION_LOST' }),
+      );
+      attendance.createCheckIn.mockRejectedValue(failure);
+
+      await expect(service.checkIn(USER_ID)).rejects.toBe(failure);
+    });
+
+    it('lets the same user check in again on the next day', async () => {
+      attendance.findOfDay.mockImplementation(async (_userId, date) =>
+        date === TODAY ? record({ checkOutTime: '16:00:00' }) : null,
+      );
+      attendance.createCheckIn.mockResolvedValue(
+        record({ attendanceId: 6, attendanceDate: '2026-03-11' }),
+      );
+      now = { date: '2026-03-11', time: '08:30:00' };
+
+      const result = await service.checkIn(USER_ID);
+
+      expect(attendance.createCheckIn).toHaveBeenCalledWith(
+        USER_ID,
+        '2026-03-11',
+        '08:30:00',
+      );
+      expect(result.attendanceDate).toBe('2026-03-11');
+    });
   });
 
   describe('checkOut', () => {
     it('answers 400 without a check-in today', async () => {
-      await expectBadRequest(
+      await expectError(
         service.checkOut(USER_ID),
+        BadRequestException,
         'You must check in before you check out',
       );
-      expect(attendance.findLatestOpenOfDay).toHaveBeenCalledWith(USER_ID, TODAY);
+      expect(attendance.findOfDay).toHaveBeenCalledWith(USER_ID, TODAY);
       expect(attendance.setCheckOut).not.toHaveBeenCalled();
     });
 
-    it("sets the clock's time on the open record of today", async () => {
-      attendance.findLatestOpenOfDay.mockResolvedValue(record());
+    it("sets the clock's time on the record of today", async () => {
+      attendance.findOfDay.mockResolvedValue(record());
 
       const result = await service.checkOut(USER_ID);
 
@@ -99,24 +167,26 @@ describe('AttendanceService', () => {
       });
     });
 
-    it('answers 400 when today is already checked out', async () => {
-      attendance.findLatestOfDay.mockResolvedValue(
+    it('answers 409 when today is already checked out', async () => {
+      attendance.findOfDay.mockResolvedValue(
         record({ checkOutTime: '12:00:00' }),
       );
 
-      await expectBadRequest(
+      await expectError(
         service.checkOut(USER_ID),
+        ConflictException,
         'You have already checked out today',
       );
       expect(attendance.setCheckOut).not.toHaveBeenCalled();
     });
 
-    it('answers 400 when another call wrote the check-out first', async () => {
-      attendance.findLatestOpenOfDay.mockResolvedValue(record());
+    it('answers 409 when another call wrote the check-out first', async () => {
+      attendance.findOfDay.mockResolvedValue(record());
       attendance.setCheckOut.mockResolvedValue(false);
 
-      await expectBadRequest(
+      await expectError(
         service.checkOut(USER_ID),
+        ConflictException,
         'You have already checked out today',
       );
     });
@@ -124,10 +194,11 @@ describe('AttendanceService', () => {
     it.each(['16:45:10', '17:00:00'])(
       'answers 400 when the check-out time is not later than the check-in time %s',
       async (checkInTime) => {
-        attendance.findLatestOpenOfDay.mockResolvedValue(record({ checkInTime }));
+        attendance.findOfDay.mockResolvedValue(record({ checkInTime }));
 
-        await expectBadRequest(
+        await expectError(
           service.checkOut(USER_ID),
+          BadRequestException,
           'The check-out time must be later than the check-in time',
         );
         expect(attendance.setCheckOut).not.toHaveBeenCalled();
@@ -142,11 +213,11 @@ describe('AttendanceService', () => {
         checkInTime: null,
         checkOutTime: null,
       });
-      expect(attendance.findLatestOfDay).toHaveBeenCalledWith(USER_ID, TODAY);
+      expect(attendance.findOfDay).toHaveBeenCalledWith(USER_ID, TODAY);
     });
 
-    it('returns the latest record of today', async () => {
-      attendance.findLatestOfDay.mockResolvedValue(
+    it('returns the record of today', async () => {
+      attendance.findOfDay.mockResolvedValue(
         record({ checkOutTime: '16:00:00' }),
       );
 

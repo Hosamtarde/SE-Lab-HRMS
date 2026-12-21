@@ -200,7 +200,7 @@ describe('Attendance check-in and check-out (e2e)', () => {
 
       const res = await send('post', PATHS.checkOut, tokens[role]);
 
-      expect(res.status).toBe(400);
+      expect(res.status).toBe(409);
       expect(res.body.message).toBe('You have already checked out today');
       const rows = await findRows(userIds[role]);
       expect(rows).toHaveLength(1);
