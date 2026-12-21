@@ -29,6 +29,8 @@ services:
     environment:
       DB_HOST: db
       DB_PORT: 3306
+      # Attendance dates and times are taken from the server clock in this timezone.
+      TZ: ${TZ:-Asia/Hebron}
     ports:
       - "3000:3000"
     volumes:
