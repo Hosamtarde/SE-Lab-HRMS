@@ -9,6 +9,7 @@ const RECORD_SELECT = {
   attendanceDate: true,
   checkInTime: true,
   checkOutTime: true,
+  workingHours: true,
 };
 
 // True for the error MySQL gives when an insert breaks the unique index on
@@ -56,12 +57,18 @@ export class AttendanceRepository {
     });
   }
 
-  // Writes the time only while the record has none, so two calls at the same
-  // time cannot both succeed. Returns false when nothing was written.
-  async setCheckOut(attendanceId: number, checkOutTime: string): Promise<boolean> {
+  // Writes the check-out time and the working hours in one update, so a
+  // record never has a check-out without hours. Writes only while the record
+  // has no check-out, so two calls at the same time cannot both succeed.
+  // Returns false when nothing was written.
+  async setCheckOut(
+    attendanceId: number,
+    checkOutTime: string,
+    workingHours: number,
+  ): Promise<boolean> {
     const result = await this.records.update(
       { attendanceId, checkOutTime: IsNull() },
-      { checkOutTime },
+      { checkOutTime, workingHours },
     );
     return (result.affected ?? 0) > 0;
   }

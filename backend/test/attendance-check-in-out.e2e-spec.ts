@@ -25,6 +25,7 @@ const FORGED_BODY = (userId: number) => ({
   attendanceDate: '2000-01-01',
   checkInTime: '01:00:00',
   checkOutTime: '02:00:00',
+  workingHours: 99,
 });
 
 // The server's local date and time, read the same way as the backend.
@@ -103,6 +104,7 @@ describe('Attendance check-in and check-out (e2e)', () => {
         attendanceDate: serverNow().date,
         checkInTime: null,
         checkOutTime: null,
+        workingHours: null,
       });
     });
 
@@ -129,6 +131,7 @@ describe('Attendance check-in and check-out (e2e)', () => {
         attendanceDate: before.date,
         checkInTime: expect.stringMatching(TIME),
         checkOutTime: null,
+        workingHours: null,
       });
       ({ attendanceId, checkInTime } = res.body);
       expect(checkInTime >= before.time && checkInTime <= after.time).toBe(true);
@@ -159,6 +162,7 @@ describe('Attendance check-in and check-out (e2e)', () => {
         attendanceDate: serverNow().date,
         checkInTime,
         checkOutTime: null,
+        workingHours: null,
       });
     });
 
@@ -176,6 +180,7 @@ describe('Attendance check-in and check-out (e2e)', () => {
         attendanceDate: before.date,
         checkInTime,
         checkOutTime: expect.stringMatching(TIME),
+        workingHours: expect.any(Number),
       });
       const { checkOutTime } = res.body;
       expect(checkOutTime > checkInTime).toBe(true);
@@ -183,7 +188,14 @@ describe('Attendance check-in and check-out (e2e)', () => {
 
       const rows = await findRows(userIds[role]);
       expect(rows).toHaveLength(1);
-      expect(rows[0]).toMatchObject({ attendanceId, checkInTime, checkOutTime });
+      // The forged workingHours of the body is ignored.
+      expect(res.body.workingHours).not.toBe(99);
+      expect(rows[0]).toMatchObject({
+        attendanceId,
+        checkInTime,
+        checkOutTime,
+        workingHours: res.body.workingHours,
+      });
     });
 
     it('sees the check-out in today', async () => {
@@ -226,6 +238,7 @@ describe('Attendance check-in and check-out (e2e)', () => {
         attendanceDate: serverNow().date,
         checkInTime: null,
         checkOutTime: null,
+        workingHours: null,
       });
     });
 

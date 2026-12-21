@@ -13,6 +13,7 @@ import {
   AttendanceRepository,
   isDuplicateRecordError,
 } from './repositories/attendance.repository';
+import { calculateWorkingHours } from './working-hours';
 
 const ALREADY_CHECKED_IN = 'You have already checked in today';
 const NOT_CHECKED_IN = 'You must check in before you check out';
@@ -25,8 +26,15 @@ function toResponse({
   attendanceDate,
   checkInTime,
   checkOutTime,
+  workingHours,
 }: AttendanceRecord): AttendanceRecordResponse {
-  return { attendanceId, attendanceDate, checkInTime, checkOutTime };
+  return {
+    attendanceId,
+    attendanceDate,
+    checkInTime,
+    checkOutTime,
+    workingHours: workingHours ?? null,
+  };
 }
 
 // The date and the times always come from the server clock, and the user
@@ -73,19 +81,31 @@ export class AttendanceService {
       throw new BadRequestException(CHECK_OUT_NOT_LATER);
     }
 
-    const written = await this.attendance.setCheckOut(record.attendanceId, time);
+    // BR-08: the hours are calculated here, never sent by the client, and
+    // saved in the same write as the check-out time.
+    const workingHours = calculateWorkingHours(record.checkInTime, time);
+    const written = await this.attendance.setCheckOut(
+      record.attendanceId,
+      time,
+      workingHours,
+    );
     if (!written) {
       // Another check-out of the same user wrote its time first.
       throw new ConflictException(ALREADY_CHECKED_OUT);
     }
-    return toResponse({ ...record, checkOutTime: time });
+    return toResponse({ ...record, checkOutTime: time, workingHours });
   }
 
   async findToday(userId: number): Promise<AttendanceToday> {
     const { date } = this.clock.now();
     const record = await this.attendance.findOfDay(userId, date);
     if (!record) {
-      return { attendanceDate: date, checkInTime: null, checkOutTime: null };
+      return {
+        attendanceDate: date,
+        checkInTime: null,
+        checkOutTime: null,
+        workingHours: null,
+      };
     }
     return toResponse(record);
   }

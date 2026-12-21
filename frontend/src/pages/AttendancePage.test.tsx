@@ -5,9 +5,18 @@ import { App } from '../App';
 import type { Role } from '../auth/AuthContext';
 
 const DATE = '2026-03-10';
-const NONE = { attendanceDate: DATE, checkInTime: null, checkOutTime: null };
-const CHECKED_IN = { attendanceId: 5, attendanceDate: DATE, checkInTime: '08:30:15', checkOutTime: null };
-const CHECKED_OUT = { ...CHECKED_IN, checkOutTime: '16:45:40' };
+const NONE = { attendanceDate: DATE, checkInTime: null, checkOutTime: null, workingHours: null };
+const CHECKED_IN = {
+  attendanceId: 5,
+  attendanceDate: DATE,
+  checkInTime: '08:30:15',
+  checkOutTime: null,
+  workingHours: null,
+};
+// 08:30:15 to 16:45:40 is 8 h 15 min 25 s, 8.26 hours.
+const CHECKED_OUT = { ...CHECKED_IN, checkOutTime: '16:45:40', workingHours: 8.26 };
+
+const HOURS_LABEL = /Hours worked today/;
 
 type Reply = () => Response | Promise<Response>;
 
@@ -98,6 +107,63 @@ describe('AttendancePage', () => {
       within(panel).getByText('Checked in at 08:30');
       within(panel).getByText('You have checked out for today.');
       expect(within(panel).queryByRole('button')).toBeNull();
+    });
+  });
+
+  describe('hours worked today', () => {
+    it.each([
+      [NONE, 'Not checked in'],
+      [CHECKED_IN, 'Checked in at 08:30'],
+    ])('shows nothing before the check-out (%#)', async (today, state) => {
+      todayReplies = [() => json(today)];
+      renderPage();
+
+      await screen.findByText(state);
+      expect(within(todayPanel()).queryByText(HOURS_LABEL)).toBeNull();
+      expect(within(todayPanel()).queryByText(/\d+ min$/)).toBeNull();
+    });
+
+    it.each([
+      [7.5, '7 h 30 min'],
+      [7.53, '7 h 32 min'],
+      [8, '8 h 0 min'],
+      [8.26, '8 h 16 min'],
+      [1, '1 h 0 min'],
+    ])('shows %s hours as "%s" after the check-out', async (workingHours, text) => {
+      todayReplies = [() => json({ ...CHECKED_OUT, workingHours })];
+      renderPage();
+
+      await screen.findByText('Checked out at 16:45');
+      const panel = todayPanel();
+      within(panel).getByText(HOURS_LABEL);
+      expect(within(panel).getByText(text).tagName).toBe('STRONG');
+    });
+
+    it.each([
+      [0.75, '45 min'],
+      [0.5, '30 min'],
+      [0.02, '1 min'],
+      [0, '0 min'],
+    ])('shows only minutes under one hour: %s as "%s"', async (workingHours, text) => {
+      todayReplies = [() => json({ ...CHECKED_OUT, workingHours })];
+      renderPage();
+
+      await screen.findByText('Checked out at 16:45');
+      within(todayPanel()).getByText(text);
+      expect(within(todayPanel()).queryByText(/\d+ h /)).toBeNull();
+    });
+
+    it('appears on the card right after checking out', async () => {
+      replies['POST /api/attendance/check-out'] = () =>
+        json({ ...CHECKED_OUT, workingHours: 7.5 });
+      todayReplies = [() => json(CHECKED_IN), () => json({ ...CHECKED_OUT, workingHours: 7.5 })];
+      renderPage();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Check out' }));
+
+      await screen.findByText('Checked out at 16:45.');
+      within(todayPanel()).getByText(HOURS_LABEL);
+      within(todayPanel()).getByText('7 h 30 min');
     });
   });
 
