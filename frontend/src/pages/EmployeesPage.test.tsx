@@ -81,7 +81,7 @@ describe('EmployeesPage', () => {
       'Finance',
       'Team Manager',
       'Active',
-      'EditDeactivate',
+      'EditDepartment and managerDeactivate',
     ]);
     within(rows[1]).getByText('Inactive');
 
@@ -110,6 +110,31 @@ describe('EmployeesPage', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Edit Sara Ahmad' }));
 
     await screen.findByRole('heading', { name: 'Edit employee', level: 1 });
+  });
+
+  it('shows a Department and manager link on every row, active or not', async () => {
+    renderPage();
+    await screen.findByRole('table');
+
+    expect(
+      screen
+        .getByRole('link', { name: 'Department and manager Sara Ahmad' })
+        .getAttribute('href'),
+    ).toBe('/employees/12/assignment');
+    expect(
+      screen
+        .getByRole('link', { name: 'Department and manager Team Manager' })
+        .getAttribute('href'),
+    ).toBe('/employees/2/assignment');
+  });
+
+  it('opens the assignment page from the Department and manager link', async () => {
+    renderPage();
+    await screen.findByRole('table');
+
+    fireEvent.click(screen.getByRole('link', { name: 'Department and manager Sara Ahmad' }));
+
+    await screen.findByRole('heading', { name: 'Department and manager', level: 1 });
   });
 
   it('shows the empty state when there are no employees', async () => {

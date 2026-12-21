@@ -5,6 +5,7 @@ import { ProtectedRoute } from './auth/ProtectedRoute';
 import { Layout } from './components/Layout';
 import { AddEmployeePage } from './pages/AddEmployeePage';
 import { EditEmployeePage } from './pages/EditEmployeePage';
+import { EmployeeAssignmentPage } from './pages/EmployeeAssignmentPage';
 import { EmployeesPage } from './pages/EmployeesPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
@@ -40,6 +41,14 @@ export function App() {
             element={
               <ProtectedRoute allowedRoles={['HR Admin']}>
                 <EditEmployeePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/employees/:id/assignment"
+            element={
+              <ProtectedRoute allowedRoles={['HR Admin']}>
+                <EmployeeAssignmentPage />
               </ProtectedRoute>
             }
           />

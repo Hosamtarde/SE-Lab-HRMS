@@ -19,7 +19,7 @@ export type EmployeeRowAction = RowActionBase &
     | { onSelect: (employee: EmployeeListItem) => void; to?: never }
   );
 
-const ROLE_TONES: Record<Role, BadgeTone> = {
+export const ROLE_TONES: Record<Role, BadgeTone> = {
   Employee: 'neutral',
   Manager: 'info',
   'HR Admin': 'brand',
