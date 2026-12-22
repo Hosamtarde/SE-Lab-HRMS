@@ -157,14 +157,15 @@ describe('EmployeesPage', () => {
     fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
 
     await screen.findByRole('table');
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls.filter(([url]) => url === '/api/employees')).toHaveLength(2);
   });
 
   it.each(['Manager', 'Employee'])('is not open to %s', (role) => {
     renderPage(role);
 
     screen.getByText('You do not have permission to view this page.');
-    expect(fetchMock).not.toHaveBeenCalled();
+    // Only the top bar reads data: the unread notification count.
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/notifications/unread-count']);
   });
 
   describe('deactivate', () => {

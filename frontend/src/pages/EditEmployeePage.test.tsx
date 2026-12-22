@@ -197,6 +197,7 @@ describe('EditEmployeePage', () => {
     renderPage('/employees/12/edit', role);
 
     screen.getByText('You do not have permission to view this page.');
-    expect(fetchMock).not.toHaveBeenCalled();
+    // Only the top bar reads data: the unread notification count.
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/notifications/unread-count']);
   });
 });

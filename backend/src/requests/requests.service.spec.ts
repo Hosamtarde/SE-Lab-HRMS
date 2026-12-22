@@ -4,11 +4,16 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test } from '@nestjs/testing';
 import { Clock, LocalMoment } from '../attendance/clock';
 import { AuthenticatedUser } from '../auth/auth.types';
 import { RequestStatus } from '../common/enums/request-status.enum';
 import { Role } from '../common/enums/role.enum';
+import {
+  REQUEST_DECIDED,
+  RequestDecidedEvent,
+} from '../common/events/request-decided.event';
 import { LeaveRequest } from './entities/leave-request.entity';
 import { LoanRequest } from './entities/loan-request.entity';
 import { PermissionRequest } from './entities/permission-request.entity';
@@ -88,10 +93,12 @@ describe('RequestsService', () => {
   const loanRequests = repositoryMock();
   const permissionRequests = repositoryMock();
   const clock = { now: jest.fn(() => now) };
+  const events = { emitAsync: jest.fn() };
 
   beforeEach(async () => {
     jest.clearAllMocks();
     now = { date: TODAY, time: '11:00:00' };
+    events.emitAsync.mockResolvedValue([]);
     leaveRequests.create.mockResolvedValue(leave());
     loanRequests.create.mockResolvedValue(loan());
     permissionRequests.create.mockResolvedValue(permission());
@@ -110,6 +117,7 @@ describe('RequestsService', () => {
         { provide: LoanRequestsRepository, useValue: loanRequests },
         { provide: PermissionRequestsRepository, useValue: permissionRequests },
         { provide: Clock, useValue: clock },
+        { provide: EventEmitter2, useValue: events },
       ],
     }).compile();
     service = moduleRef.get(RequestsService);
@@ -487,6 +495,7 @@ describe('RequestsService', () => {
           'Request not found',
         );
         expect(repository.updateStatusIfPending).not.toHaveBeenCalled();
+        expect(events.emitAsync).not.toHaveBeenCalled();
       });
 
       it('answers 404 for an unknown id', async () => {
@@ -498,6 +507,7 @@ describe('RequestsService', () => {
           'Request not found',
         );
         expect(repository.updateStatusIfPending).not.toHaveBeenCalled();
+        expect(events.emitAsync).not.toHaveBeenCalled();
       });
 
       it.each([
@@ -512,6 +522,7 @@ describe('RequestsService', () => {
           'You cannot process your own request',
         );
         expect(repository.updateStatusIfPending).not.toHaveBeenCalled();
+        expect(events.emitAsync).not.toHaveBeenCalled();
       });
 
       it.each([RequestStatus.Approved, RequestStatus.Rejected])(
@@ -525,6 +536,7 @@ describe('RequestsService', () => {
             'This request has already been processed',
           );
           expect(repository.updateStatusIfPending).not.toHaveBeenCalled();
+          expect(events.emitAsync).not.toHaveBeenCalled();
         },
       );
 
@@ -536,6 +548,40 @@ describe('RequestsService', () => {
           service.decide(MANAGER, type, id, RequestStatus.Approved),
           ConflictException,
           'This request has already been processed',
+        );
+        expect(events.emitAsync).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['approval', RequestStatus.Approved],
+        ['rejection', RequestStatus.Rejected],
+      ] as const)(
+        'publishes one request decided event after the %s is saved',
+        async (_, decision) => {
+          review(MANAGER_ID);
+          repository.updateStatusIfPending.mockImplementation(async () => {
+            expect(events.emitAsync).not.toHaveBeenCalled();
+            return true;
+          });
+
+          await service.decide(MANAGER, type, id, decision);
+
+          expect(events.emitAsync).toHaveBeenCalledTimes(1);
+          expect(events.emitAsync).toHaveBeenCalledWith(
+            REQUEST_DECIDED,
+            new RequestDecidedEvent(type, id, USER_ID, decision, MANAGER_ID),
+          );
+        },
+      );
+
+      it('names the HR Admin as the one who decided', async () => {
+        review(OTHER_MANAGER_ID);
+
+        await service.decide(ADMIN, type, id, RequestStatus.Rejected);
+
+        expect(events.emitAsync).toHaveBeenCalledWith(
+          REQUEST_DECIDED,
+          new RequestDecidedEvent(type, id, USER_ID, RequestStatus.Rejected, ADMIN_ID),
         );
       });
     });
