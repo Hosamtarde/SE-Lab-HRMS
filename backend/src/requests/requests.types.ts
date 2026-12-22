@@ -43,3 +43,66 @@ export type RequestItem =
   | LeaveRequestItem
   | LoanRequestItem
   | PermissionRequestItem;
+
+// BR-11: the two outcomes of processing a Pending request.
+export type Decision = RequestStatus.Approved | RequestStatus.Rejected;
+
+// The answer of PATCH /api/requests/:type/:id/approve and /reject.
+export type DecidedRequestItem = RequestItem & { approvedBy: number };
+
+interface PendingRequestItemBase {
+  // The id in the table of its type, so it is unique only together with type.
+  id: number;
+  employeeId: number;
+  employeeName: string;
+  createdAt: Date;
+}
+
+export interface PendingLeaveItem extends PendingRequestItemBase {
+  type: RequestType.Leave;
+  details: {
+    leaveType: string;
+    startDate: string;
+    endDate: string;
+    reason: string | null;
+  };
+}
+
+export interface PendingLoanItem extends PendingRequestItemBase {
+  type: RequestType.Loan;
+  details: { loanAmount: number; reason: string | null };
+}
+
+export interface PendingPermissionItem extends PendingRequestItemBase {
+  type: RequestType.Permission;
+  details: {
+    permissionDate: string;
+    startTime: string;
+    endTime: string;
+    reason: string | null;
+  };
+}
+
+// One entry of GET /api/requests/pending.
+export type PendingRequestItem =
+  | PendingLeaveItem
+  | PendingLoanItem
+  | PendingPermissionItem;
+
+// A request read before it is processed, with the manager of its employee
+// (employee_profiles.manager_id).
+export interface ReviewTarget<T> {
+  request: T;
+  managerId: number | null;
+}
+
+// What the service needs from each request repository to process a request.
+export interface ReviewableRequests<T> {
+  findForReview(id: number): Promise<ReviewTarget<T> | null>;
+  // false when the request is no longer Pending.
+  updateStatusIfPending(
+    id: number,
+    status: Decision,
+    approvedBy: number,
+  ): Promise<boolean>;
+}
