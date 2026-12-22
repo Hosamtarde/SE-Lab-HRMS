@@ -11,6 +11,7 @@ import { EmployeesPage } from './pages/EmployeesPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { PendingRequestsPage } from './pages/PendingRequestsPage';
 import { RequestsPage } from './pages/RequestsPage';
 
 export function App() {
@@ -67,6 +68,14 @@ export function App() {
             element={
               <ProtectedRoute>
                 <RequestsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/requests/pending"
+            element={
+              <ProtectedRoute allowedRoles={['Manager']}>
+                <PendingRequestsPage />
               </ProtectedRoute>
             }
           />

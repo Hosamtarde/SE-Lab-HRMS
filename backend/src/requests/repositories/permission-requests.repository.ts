@@ -3,6 +3,16 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { RequestStatus } from '../../common/enums/request-status.enum';
 import { PermissionRequest } from '../entities/permission-request.entity';
+import {
+  Decision,
+  ReviewableRequests,
+  ReviewTarget,
+} from '../requests.types';
+import {
+  findPendingRequests,
+  findRequestForReview,
+  updateStatusIfPending,
+} from './review-queries';
 
 export interface NewPermissionRequest {
   permissionDate: string;
@@ -24,7 +34,9 @@ const PERMISSION_SELECT = {
 };
 
 @Injectable()
-export class PermissionRequestsRepository {
+export class PermissionRequestsRepository
+  implements ReviewableRequests<PermissionRequest>
+{
   constructor(
     @InjectRepository(PermissionRequest)
     private readonly requests: Repository<PermissionRequest>,
@@ -53,5 +65,26 @@ export class PermissionRequestsRepository {
       where: { userId },
       order: { createdAt: 'DESC', permissionId: 'DESC' },
     });
+  }
+
+  // The Pending requests with the name of their employee, newest first. A
+  // managerId keeps only that manager's team; null keeps every employee.
+  findPending(
+    reviewerId: number,
+    managerId: number | null,
+  ): Promise<PermissionRequest[]> {
+    return findPendingRequests(this.requests, 'permission_id', reviewerId, managerId);
+  }
+
+  findForReview(id: number): Promise<ReviewTarget<PermissionRequest> | null> {
+    return findRequestForReview(this.requests, 'permission_id', id);
+  }
+
+  updateStatusIfPending(
+    id: number,
+    status: Decision,
+    approvedBy: number,
+  ): Promise<boolean> {
+    return updateStatusIfPending(this.requests, 'permission_id', id, status, approvedBy);
   }
 }

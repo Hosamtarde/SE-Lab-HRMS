@@ -3,6 +3,16 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { RequestStatus } from '../../common/enums/request-status.enum';
 import { LoanRequest } from '../entities/loan-request.entity';
+import {
+  Decision,
+  ReviewableRequests,
+  ReviewTarget,
+} from '../requests.types';
+import {
+  findPendingRequests,
+  findRequestForReview,
+  updateStatusIfPending,
+} from './review-queries';
 
 export interface NewLoanRequest {
   loanAmount: number;
@@ -19,7 +29,9 @@ const LOAN_SELECT = {
 };
 
 @Injectable()
-export class LoanRequestsRepository {
+export class LoanRequestsRepository
+  implements ReviewableRequests<LoanRequest>
+{
   constructor(
     @InjectRepository(LoanRequest)
     private readonly requests: Repository<LoanRequest>,
@@ -47,5 +59,26 @@ export class LoanRequestsRepository {
       where: { userId },
       order: { createdAt: 'DESC', loanId: 'DESC' },
     });
+  }
+
+  // The Pending requests with the name of their employee, newest first. A
+  // managerId keeps only that manager's team; null keeps every employee.
+  findPending(
+    reviewerId: number,
+    managerId: number | null,
+  ): Promise<LoanRequest[]> {
+    return findPendingRequests(this.requests, 'loan_id', reviewerId, managerId);
+  }
+
+  findForReview(id: number): Promise<ReviewTarget<LoanRequest> | null> {
+    return findRequestForReview(this.requests, 'loan_id', id);
+  }
+
+  updateStatusIfPending(
+    id: number,
+    status: Decision,
+    approvedBy: number,
+  ): Promise<boolean> {
+    return updateStatusIfPending(this.requests, 'loan_id', id, status, approvedBy);
   }
 }
