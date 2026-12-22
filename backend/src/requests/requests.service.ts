@@ -5,10 +5,15 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Clock } from '../attendance/clock';
 import { AuthenticatedUser } from '../auth/auth.types';
 import { RequestStatus } from '../common/enums/request-status.enum';
 import { Role } from '../common/enums/role.enum';
+import {
+  REQUEST_DECIDED,
+  RequestDecidedEvent,
+} from '../common/events/request-decided.event';
 import { CreateLeaveRequestDto } from './dto/create-leave-request.dto';
 import { CreateLoanRequestDto } from './dto/create-loan-request.dto';
 import { CreatePermissionRequestDto } from './dto/create-permission-request.dto';
@@ -158,6 +163,12 @@ interface ReviewedRequest {
   requestStatus: RequestStatus;
 }
 
+// A saved decision with the employee who submitted the request.
+interface AppliedDecision {
+  item: DecidedRequestItem;
+  employeeId: number;
+}
+
 // The user always comes from the token. The status is always Pending (BR-10)
 // and is set by the repositories, never by the client. "Today" comes from the
 // server clock.
@@ -168,6 +179,7 @@ export class RequestsService {
     private readonly loanRequests: LoanRequestsRepository,
     private readonly permissionRequests: PermissionRequestsRepository,
     private readonly clock: Clock,
+    private readonly events: EventEmitter2,
   ) {}
 
   async createLeave(
@@ -254,12 +266,34 @@ export class RequestsService {
   }
 
   // BR-11: approves or rejects one Pending request and records who did it.
-  decide(
+  // Observer pattern: this service is the publisher. Only a saved decision
+  // publishes RequestDecidedEvent; a 404, 403 or 409 publishes nothing. The
+  // service does not know who listens to the event.
+  async decide(
     user: AuthenticatedUser,
     type: RequestType,
     id: number,
     decision: Decision,
   ): Promise<DecidedRequestItem> {
+    const { item, employeeId } = await this.applyDecisionOfType(
+      user,
+      type,
+      id,
+      decision,
+    );
+    await this.events.emitAsync(
+      REQUEST_DECIDED,
+      new RequestDecidedEvent(type, id, employeeId, decision, user.userId),
+    );
+    return item;
+  }
+
+  private applyDecisionOfType(
+    user: AuthenticatedUser,
+    type: RequestType,
+    id: number,
+    decision: Decision,
+  ): Promise<AppliedDecision> {
     switch (type) {
       case RequestType.Leave:
         return this.applyDecision(this.leaveRequests, toLeaveItem, user, id, decision);
@@ -286,7 +320,7 @@ export class RequestsService {
     user: AuthenticatedUser,
     id: number,
     decision: Decision,
-  ): Promise<DecidedRequestItem> {
+  ): Promise<AppliedDecision> {
     const target = await requests.findForReview(id);
     if (!target) {
       throw new NotFoundException(REQUEST_NOT_FOUND);
@@ -310,8 +344,11 @@ export class RequestsService {
       throw new ConflictException(ALREADY_PROCESSED);
     }
     return {
-      ...toItem({ ...target.request, requestStatus: decision }),
-      approvedBy: user.userId,
+      item: {
+        ...toItem({ ...target.request, requestStatus: decision }),
+        approvedBy: user.userId,
+      },
+      employeeId: target.request.userId,
     };
   }
 }
