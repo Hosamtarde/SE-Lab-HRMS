@@ -4,6 +4,7 @@ import { Menu, X } from 'lucide-react';
 import { navItemsFor } from '../app/nav';
 import logoUrl from '../assets/logo.svg';
 import { useAuth } from '../auth/AuthContext';
+import { useUnreadNotifications } from '../hooks/useUnreadNotifications';
 import { NavLinks } from './layout/NavLinks';
 import { UserMenu } from './layout/UserMenu';
 
@@ -14,6 +15,8 @@ export function Layout() {
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const items = user ? navItemsFor(user.role) : [];
+  const unreadNotifications = useUnreadNotifications(Boolean(user));
+  const counts = { '/notifications': unreadNotifications };
 
   function handleLogout() {
     logout();
@@ -53,7 +56,7 @@ export function Layout() {
           </Link>
 
           <nav aria-label="Main navigation" className="hidden flex-1 justify-center md:flex">
-            <NavLinks items={items} />
+            <NavLinks items={items} counts={counts} />
           </nav>
 
           <div className="ml-auto flex items-center gap-2 md:ml-0">
@@ -69,7 +72,12 @@ export function Layout() {
             aria-label="Mobile navigation"
             className="border-t border-ink-200 px-4 py-3 sm:px-8 md:hidden"
           >
-            <NavLinks items={items} vertical onNavigate={() => setMenuOpen(false)} />
+            <NavLinks
+              items={items}
+              counts={counts}
+              vertical
+              onNavigate={() => setMenuOpen(false)}
+            />
           </nav>
         )}
       </header>

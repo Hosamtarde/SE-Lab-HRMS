@@ -12,15 +12,22 @@ describe('navItemsFor', () => {
       'Requests',
       'Pending Requests',
       'Employees',
+      'Notifications',
     ]);
   });
 
   it('hides HR Admin links from Manager', () => {
-    expect(labelsFor('Manager')).toEqual(['Dashboard', 'Attendance', 'Requests', 'Pending Requests']);
+    expect(labelsFor('Manager')).toEqual([
+      'Dashboard',
+      'Attendance',
+      'Requests',
+      'Pending Requests',
+      'Notifications',
+    ]);
   });
 
   it('hides Manager and HR Admin links from Employee', () => {
-    expect(labelsFor('Employee')).toEqual(['Dashboard', 'Attendance', 'Requests']);
+    expect(labelsFor('Employee')).toEqual(['Dashboard', 'Attendance', 'Requests', 'Notifications']);
   });
 
   it.each<Role>(['Manager', 'HR Admin'])('gives %s the Pending Requests link', (role) => {
@@ -49,6 +56,14 @@ describe('navItemsFor', () => {
       to: '/requests',
       minRole: 'Employee',
       end: true,
+    });
+  });
+
+  it.each<Role>(['Employee', 'Manager', 'HR Admin'])('gives %s the Notifications link', (role) => {
+    expect(navItemsFor(role)).toContainEqual({
+      label: 'Notifications',
+      to: '/notifications',
+      minRole: 'Employee',
     });
   });
 });

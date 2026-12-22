@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { App } from '../../App';
 import type { Role } from '../../auth/AuthContext';
 
@@ -30,7 +30,7 @@ const linkNames = (nav: HTMLElement) =>
     .map((link) => link.textContent);
 
 describe('Top navigation', () => {
-  it('shows the HR Admin the Dashboard, Attendance, Requests, Pending Requests and Employees links', () => {
+  it('shows the HR Admin the Dashboard, Attendance, Requests, Pending Requests, Employees and Notifications links', () => {
     renderApp('HR Admin');
 
     expect(linkNames(mainNav())).toEqual([
@@ -39,19 +39,26 @@ describe('Top navigation', () => {
       'Requests',
       'Pending Requests',
       'Employees',
+      'Notifications',
     ]);
   });
 
-  it('shows the Manager the Dashboard, Attendance, Requests and Pending Requests links', () => {
+  it('shows the Manager the Dashboard, Attendance, Requests, Pending Requests and Notifications links', () => {
     renderApp('Manager');
 
-    expect(linkNames(mainNav())).toEqual(['Dashboard', 'Attendance', 'Requests', 'Pending Requests']);
+    expect(linkNames(mainNav())).toEqual([
+      'Dashboard',
+      'Attendance',
+      'Requests',
+      'Pending Requests',
+      'Notifications',
+    ]);
   });
 
-  it('shows the Employee the Dashboard, Attendance and Requests links', () => {
+  it('shows the Employee the Dashboard, Attendance, Requests and Notifications links', () => {
     renderApp('Employee');
 
-    expect(linkNames(mainNav())).toEqual(['Dashboard', 'Attendance', 'Requests']);
+    expect(linkNames(mainNav())).toEqual(['Dashboard', 'Attendance', 'Requests', 'Notifications']);
     expect(within(mainNav()).queryByRole('link', { name: 'Pending Requests' })).toBeNull();
   });
 
@@ -119,7 +126,7 @@ describe('Top navigation', () => {
     fireEvent.click(menuButton);
 
     const mobileNav = screen.getByRole('navigation', { name: 'Mobile navigation' });
-    expect(linkNames(mobileNav)).toEqual(['Dashboard', 'Attendance', 'Requests']);
+    expect(linkNames(mobileNav)).toEqual(['Dashboard', 'Attendance', 'Requests', 'Notifications']);
     expect(menuButton.getAttribute('aria-expanded')).toBe('true');
 
     fireEvent.click(within(mobileNav).getByRole('link', { name: 'Dashboard' }));
@@ -170,5 +177,68 @@ describe('User menu', () => {
     expect(screen.queryByRole('navigation', { name: 'Main navigation' })).toBeNull();
     expect(localStorage.getItem('token')).toBeNull();
     expect(localStorage.getItem('user')).toBeNull();
+  });
+});
+
+describe('Notifications link', () => {
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+
+  function stubUnreadCount(count: number) {
+    const fetchMock = vi.fn<typeof fetch>(async () => json({ count }));
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  }
+
+  it.each<Role>(['Employee', 'Manager', 'HR Admin'])(
+    'links %s to the notifications page with the unread count',
+    async (role) => {
+      const fetchMock = stubUnreadCount(3);
+      renderApp(role);
+
+      const link = await within(mainNav()).findByRole('link', { name: 'Notifications 3 unread' });
+      expect(link.getAttribute('href')).toBe('/notifications');
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/notifications/unread-count',
+        expect.objectContaining({
+          method: 'GET',
+          headers: expect.objectContaining({ Authorization: 'Bearer abc123' }),
+        }),
+      );
+    },
+  );
+
+  it('shows no count when nothing is unread', async () => {
+    const fetchMock = stubUnreadCount(0);
+    renderApp('Employee');
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    within(mainNav()).getByRole('link', { name: 'Notifications' });
+  });
+
+  it('shows 99+ for a large count', async () => {
+    stubUnreadCount(150);
+    renderApp('Manager');
+
+    await within(mainNav()).findByRole('link', { name: 'Notifications 99+ unread' });
+  });
+
+  it('shows the count in the menu for narrow screens too', async () => {
+    stubUnreadCount(2);
+    renderApp('Employee');
+    await within(mainNav()).findByRole('link', { name: 'Notifications 2 unread' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+
+    const mobileNav = screen.getByRole('navigation', { name: 'Mobile navigation' });
+    within(mobileNav).getByRole('link', { name: 'Notifications 2 unread' });
+  });
+
+  it('shows the link without a count when the count cannot be read', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => json({ message: 'Server down' }, 500));
+    vi.stubGlobal('fetch', fetchMock);
+    renderApp('HR Admin');
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    within(mainNav()).getByRole('link', { name: 'Notifications' });
   });
 });

@@ -19,6 +19,8 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Pending Requests', to: '/requests/pending', minRole: 'Manager' },
   // "Add employee" is opened from the Employees page.
   { label: 'Employees', to: '/employees', minRole: 'HR Admin' },
+  // Shows the unread count next to the label (see Layout).
+  { label: 'Notifications', to: '/notifications', minRole: 'Employee' },
 ];
 
 export function navItemsFor(role: Role): NavItem[] {
