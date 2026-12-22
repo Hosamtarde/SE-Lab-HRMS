@@ -6,11 +6,33 @@ const labelsFor = (role: Role) => navItemsFor(role).map((item) => item.label);
 
 describe('navItemsFor', () => {
   it('gives the HR Admin every link', () => {
-    expect(labelsFor('HR Admin')).toEqual(['Dashboard', 'Attendance', 'Requests', 'Employees']);
+    expect(labelsFor('HR Admin')).toEqual([
+      'Dashboard',
+      'Attendance',
+      'Requests',
+      'Pending Requests',
+      'Employees',
+    ]);
   });
 
-  it.each<Role>(['Manager', 'Employee'])('hides HR Admin links from %s', (role) => {
-    expect(labelsFor(role)).toEqual(['Dashboard', 'Attendance', 'Requests']);
+  it('hides HR Admin links from Manager', () => {
+    expect(labelsFor('Manager')).toEqual(['Dashboard', 'Attendance', 'Requests', 'Pending Requests']);
+  });
+
+  it('hides Manager and HR Admin links from Employee', () => {
+    expect(labelsFor('Employee')).toEqual(['Dashboard', 'Attendance', 'Requests']);
+  });
+
+  it.each<Role>(['Manager', 'HR Admin'])('gives %s the Pending Requests link', (role) => {
+    expect(navItemsFor(role)).toContainEqual({
+      label: 'Pending Requests',
+      to: '/requests/pending',
+      minRole: 'Manager',
+    });
+  });
+
+  it('hides the Pending Requests link from Employee', () => {
+    expect(navItemsFor('Employee').map((item) => item.to)).not.toContain('/requests/pending');
   });
 
   it.each<Role>(['Employee', 'Manager', 'HR Admin'])('gives %s the Attendance link', (role) => {
@@ -26,6 +48,7 @@ describe('navItemsFor', () => {
       label: 'Requests',
       to: '/requests',
       minRole: 'Employee',
+      end: true,
     });
   });
 });

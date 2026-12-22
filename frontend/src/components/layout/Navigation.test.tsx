@@ -30,16 +30,48 @@ const linkNames = (nav: HTMLElement) =>
     .map((link) => link.textContent);
 
 describe('Top navigation', () => {
-  it('shows the HR Admin the Dashboard, Attendance, Requests and Employees links', () => {
+  it('shows the HR Admin the Dashboard, Attendance, Requests, Pending Requests and Employees links', () => {
     renderApp('HR Admin');
 
-    expect(linkNames(mainNav())).toEqual(['Dashboard', 'Attendance', 'Requests', 'Employees']);
+    expect(linkNames(mainNav())).toEqual([
+      'Dashboard',
+      'Attendance',
+      'Requests',
+      'Pending Requests',
+      'Employees',
+    ]);
   });
 
-  it.each<Role>(['Manager', 'Employee'])('shows %s the Dashboard, Attendance and Requests links', (role) => {
-    renderApp(role);
+  it('shows the Manager the Dashboard, Attendance, Requests and Pending Requests links', () => {
+    renderApp('Manager');
+
+    expect(linkNames(mainNav())).toEqual(['Dashboard', 'Attendance', 'Requests', 'Pending Requests']);
+  });
+
+  it('shows the Employee the Dashboard, Attendance and Requests links', () => {
+    renderApp('Employee');
 
     expect(linkNames(mainNav())).toEqual(['Dashboard', 'Attendance', 'Requests']);
+    expect(within(mainNav()).queryByRole('link', { name: 'Pending Requests' })).toBeNull();
+  });
+
+  it.each<Role>(['Manager', 'HR Admin'])('links %s to the pending requests page', (role) => {
+    renderApp(role);
+
+    const link = within(mainNav()).getByRole('link', { name: 'Pending Requests' });
+    expect(link.getAttribute('href')).toBe('/requests/pending');
+  });
+
+  it('marks only the Pending Requests link as current on /requests/pending', () => {
+    renderApp('Manager', '/requests/pending');
+
+    const nav = mainNav();
+    expect(
+      within(nav).getByRole('link', { name: 'Pending Requests' }).getAttribute('aria-current'),
+    ).toBe('page');
+    expect(within(nav).getByRole('link', { name: 'Requests' }).hasAttribute('aria-current')).toBe(
+      false,
+    );
   });
 
   it.each<Role>(['Employee', 'Manager', 'HR Admin'])(

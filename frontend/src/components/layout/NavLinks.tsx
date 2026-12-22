@@ -15,7 +15,7 @@ export function NavLinks({ items, vertical, onNavigate }: NavLinksProps) {
         <li key={item.to}>
           <NavLink
             to={item.to}
-            end={item.to === '/'}
+            end={item.end || item.to === '/'}
             onClick={onNavigate}
             className={({ isActive }) =>
               cn(
