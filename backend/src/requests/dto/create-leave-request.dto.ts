@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
 import { Trim } from '../../employees/dto/create-employee.dto';
 import { IsDay, IsReason } from './request-rules';
@@ -6,6 +7,7 @@ import { IsDay, IsReason } from './request-rules';
 // they are not fields here. Unknown fields are stripped.
 export class CreateLeaveRequestDto {
   // leave_type is VARCHAR(30).
+  @ApiProperty({ maxLength: 30, example: 'Annual' })
   @Trim()
   @IsString({ message: 'leaveType must be a text' })
   @IsNotEmpty({ message: 'leaveType is required' })
@@ -15,6 +17,7 @@ export class CreateLeaveRequestDto {
   @IsDay('startDate')
   startDate: string;
 
+  @ApiProperty({ example: '2030-03-17' })
   @IsDay('endDate')
   endDate: string;
 

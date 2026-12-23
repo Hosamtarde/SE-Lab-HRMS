@@ -14,6 +14,7 @@ import { configureApp } from '../../src/app.setup';
 import { AuthenticatedUser } from '../../src/auth/auth.types';
 import { JwtAuthGuard } from '../../src/auth/jwt-auth.guard';
 import seedCore from '../../src/database/seeds/01-core.seed';
+import { setupSwagger } from '../../src/swagger.setup';
 
 export const TEST_ADMIN = {
   email: 'admin@hrms.local',
@@ -59,6 +60,8 @@ export async function createAuthTestApp(
   }).compile();
   const app = moduleRef.createNestApplication();
   configureApp(app);
+  // As in main.ts, so the test app also serves /api/docs and /api/docs-json.
+  setupSwagger(app);
   await app.init();
 
   const dataSource = app.get(DataSource);

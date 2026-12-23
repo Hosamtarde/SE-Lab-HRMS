@@ -7,17 +7,36 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiCreatedResponse,
+  ApiExtraModels,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+  getSchemaPath,
+} from '@nestjs/swagger';
 import { AuthenticatedUser } from '../auth/auth.types';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
+import { ApiErrorResponse, NO_LOGIN } from '../common/docs/error-response';
 import { Role } from '../common/enums/role.enum';
+import { BEARER_AUTH } from '../swagger.setup';
 import { AttendanceService } from './attendance.service';
 import { AttendanceRecordResponse, AttendanceToday } from './attendance.types';
+import {
+  AttendanceRecordDto,
+  NoAttendanceTodayDto,
+} from './dto/attendance-response.dto';
 
 // Every role records its own attendance. The routes read no body: the user
 // comes from the token, the time from the server, and the working hours are
 // calculated by the server on check-out, so a client can never send them.
+@ApiTags('Attendance')
+@ApiBearerAuth(BEARER_AUTH)
+@ApiExtraModels(AttendanceRecordDto, NoAttendanceTodayDto)
+@ApiErrorResponse(401, NO_LOGIN)
 @Controller('attendance')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(Role.Employee)
@@ -25,6 +44,15 @@ export class AttendanceController {
   constructor(private readonly attendanceService: AttendanceService) {}
 
   @Post('check-in')
+  @ApiOperation({
+    summary: 'Check in for today at the server time (all roles)',
+    description: 'BR-06: one check-in per user and day. No body.',
+  })
+  @ApiCreatedResponse({
+    description: 'The new record of today',
+    type: AttendanceRecordDto,
+  })
+  @ApiErrorResponse(409, 'You have already checked in today')
   checkIn(
     @Req() request: { user: AuthenticatedUser },
   ): Promise<AttendanceRecordResponse> {
@@ -33,6 +61,21 @@ export class AttendanceController {
 
   @Post('check-out')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Check out for today at the server time (all roles)',
+    description:
+      'BR-07: only after a check-in today and later than its time. BR-08: the ' +
+      'working hours are calculated by the server. BR-06: one check-out per day. No body.',
+  })
+  @ApiOkResponse({
+    description: 'The record of today with the working hours',
+    type: AttendanceRecordDto,
+  })
+  @ApiErrorResponse(
+    400,
+    'No check-in today, or the check-out time is not later than the check-in time',
+  )
+  @ApiErrorResponse(409, 'You have already checked out today')
   checkOut(
     @Req() request: { user: AuthenticatedUser },
   ): Promise<AttendanceRecordResponse> {
@@ -40,6 +83,19 @@ export class AttendanceController {
   }
 
   @Get('today')
+  @ApiOperation({
+    summary: 'Get the own attendance record of today (all roles)',
+  })
+  @ApiOkResponse({
+    description:
+      'The record of today, or only the date and nulls when there is none',
+    schema: {
+      oneOf: [
+        { $ref: getSchemaPath(AttendanceRecordDto) },
+        { $ref: getSchemaPath(NoAttendanceTodayDto) },
+      ],
+    },
+  })
   findToday(
     @Req() request: { user: AuthenticatedUser },
   ): Promise<AttendanceToday> {

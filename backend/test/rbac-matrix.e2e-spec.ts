@@ -1,6 +1,4 @@
-import { INestApplication, RequestMethod } from '@nestjs/common';
-import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
-import { ModulesContainer } from '@nestjs/core';
+import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
@@ -18,6 +16,7 @@ import {
   TEST_EMPLOYEE,
   TEST_MANAGER,
 } from './utils/auth-test-app';
+import { discoverRoutes, PUBLIC_ROUTES } from './utils/controller-routes';
 import { bodyOf, messageOf } from './utils/response-body';
 
 const TODAY = '2026-03-10';
@@ -73,38 +72,6 @@ interface Endpoint {
 interface Session {
   token: string;
   userId: number;
-}
-
-// Every route of the application's controllers, as "METHOD /api/path".
-function discoverRoutes(app: INestApplication<App>): string[] {
-  const routes: string[] = [];
-  for (const module of app.get(ModulesContainer).values()) {
-    for (const { metatype } of module.controllers.values()) {
-      if (!metatype) continue;
-      const base = Reflect.getMetadata(PATH_METADATA, metatype) as string;
-      const prototype = (metatype as { prototype: Record<string, unknown> })
-        .prototype;
-      for (const name of Object.getOwnPropertyNames(prototype)) {
-        const handler = prototype[name];
-        if (name === 'constructor' || typeof handler !== 'function') continue;
-        const path = Reflect.getMetadata(PATH_METADATA, handler) as
-          string | undefined;
-        if (path === undefined) continue;
-        const method =
-          RequestMethod[
-            Reflect.getMetadata(METHOD_METADATA, handler) as number
-          ];
-        const full = `/api/${base}/${path}`
-          .replace(/\/+/g, '/')
-          .replace(/\/$/, '');
-        routes.push(`${method} ${full}`);
-      }
-    }
-  }
-  // The routes added by the test helper are not part of the application.
-  return routes
-    .filter((route) => !route.includes('/api/protected-test'))
-    .sort();
 }
 
 describe('RBAC matrix of every endpoint (e2e)', () => {
@@ -327,9 +294,6 @@ describe('RBAC matrix of every endpoint (e2e)', () => {
       }),
     },
   ];
-
-  // The routes that need no token at all.
-  const PUBLIC_ROUTES = ['GET /api/health', 'POST /api/auth/login'];
 
   const methodOf = (route: string) =>
     route.split(' ')[0].toLowerCase() as Method;

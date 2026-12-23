@@ -1,0 +1,2912 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/health": {
+      "get": {
+        "operationId": "HealthController_check",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The API is up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "example": "ok"
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "summary": "Check that the API is running (public)",
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "description": "Only active accounts can log in (BR-01). A wrong email, a wrong password and an inactive account all answer the same 401.",
+        "operationId": "AuthController_login",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The token and the user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid email or empty password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid email or password, or an inactive account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Log in and get a JWT (public)",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/employees": {
+      "post": {
+        "description": "The account is active. The manager must be an active Manager or HR Admin.",
+        "operationId": "EmployeesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateEmployeeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new employee",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid data, a department that does not exist, or a manager that is not an active Manager or HR Admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, an invalid or expired token, or the account is no longer active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role of the user is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An employee with this email already exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create an employee with a user account and a profile (HR Admin)",
+        "tags": [
+          "Employees"
+        ]
+      },
+      "get": {
+        "operationId": "EmployeesController_findAll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Every employee",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EmployeeListItemDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, an invalid or expired token, or the account is no longer active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role of the user is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List every employee, active and inactive, by name (HR Admin)",
+        "tags": [
+          "Employees"
+        ]
+      }
+    },
+    "/api/employees/managers": {
+      "get": {
+        "operationId": "EmployeesController_findManagers",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The possible managers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ManagerOptionDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, an invalid or expired token, or the account is no longer active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role of the user is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the active Managers and HR Admins who can lead a team (HR Admin)",
+        "tags": [
+          "Employees"
+        ]
+      }
+    },
+    "/api/employees/{id}": {
+      "get": {
+        "operationId": "EmployeesController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "User id of the employee",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The employee",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeDetailsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The id is not an integer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, an invalid or expired token, or the account is no longer active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role of the user is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Employee not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get one employee (HR Admin)",
+        "tags": [
+          "Employees"
+        ]
+      },
+      "patch": {
+        "description": "Only the fields that are sent change; at least one is required. The HR Admin cannot change their own role.",
+        "operationId": "EmployeesController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "User id of the employee",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEmployeeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated employee",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeDetailsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid data or the id is not an integer, no field sent, or a change of the own role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, an invalid or expired token, or the account is no longer active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role of the user is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Employee not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An employee with this email already exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update the personal data, role, position or hire date of an employee (HR Admin)",
+        "tags": [
+          "Employees"
+        ]
+      }
+    },
+    "/api/employees/{id}/deactivate": {
+      "patch": {
+        "description": "BR-04: only the status changes. The employee can no longer log in and their tokens stop working. The HR Admin cannot deactivate themselves.",
+        "operationId": "EmployeesController_deactivate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "User id of the employee",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The deactivated employee",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeDetailsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The id is not an integer, or it is the own account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, an invalid or expired token, or the account is no longer active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role of the user is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Employee not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Employee is already deactivated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Deactivate an employee; nothing is deleted (HR Admin)",
+        "tags": [
+          "Employees"
+        ]
+      }
+    },
+    "/api/employees/{id}/assignment": {
+      "patch": {
+        "description": "BR-05: both are required. The manager must be an active Manager or HR Admin and cannot be the employee (only an HR Admin may manage themselves).",
+        "operationId": "EmployeesController_assign",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "User id of the employee",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignEmployeeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated employee",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeDetailsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid data or the id is not an integer, a department that does not exist, or a manager that is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, an invalid or expired token, or the account is no longer active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role of the user is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Employee not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set the department and the manager of an employee (HR Admin)",
+        "tags": [
+          "Employees"
+        ]
+      }
+    },
+    "/api/departments": {
+      "get": {
+        "description": "Departments are created only by the seed data.",
+        "operationId": "DepartmentsController_findAll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Every department",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Department"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, an invalid or expired token, or the account is no longer active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role of the user is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the departments (HR Admin)",
+        "tags": [
+          "Departments"
+        ]
+      }
+    },
+    "/api/attendance/check-in": {
+      "post": {
+        "description": "BR-06: one check-in per user and day. No body.",
+        "operationId": "AttendanceController_checkIn",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "The new record of today",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceRecordDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, an invalid or expired token, or the account is no longer active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "You have already checked in today",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Check in for today at the server time (all roles)",
+        "tags": [
+          "Attendance"
+        ]
+      }
+    },
+    "/api/attendance/check-out": {
+      "post": {
+        "description": "BR-07: only after a check-in today and later than its time. BR-08: the working hours are calculated by the server. BR-06: one check-out per day. No body.",
+        "operationId": "AttendanceController_checkOut",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The record of today with the working hours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceRecordDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No check-in today, or the check-out time is not later than the check-in time",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, an invalid or expired token, or the account is no longer active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "You have already checked out today",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Check out for today at the server time (all roles)",
+        "tags": [
+          "Attendance"
+        ]
+      }
+    },
+    "/api/attendance/today": {
+      "get": {
+        "operationId": "AttendanceController_findToday",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The record of today, or only the date and nulls when there is none",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AttendanceRecordDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/NoAttendanceTodayDto"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, an invalid or expired token, or the account is no longer active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get the own attendance record of today (all roles)",
+        "tags": [
+          "Attendance"
+        ]
+      }
+    },
+    "/api/requests/leave": {
+      "post": {
+        "description": "The status is Pending (BR-10).",
+        "operationId": "RequestsController_createLeave",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLeaveRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveRequestItemDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid data, a start date in the past, or an end date before the start date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, an invalid or expired token, or the account is no longer active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Submit an own leave request (all roles)",
+        "tags": [
+          "Requests"
+        ]
+      }
+    },
+    "/api/requests/loan": {
+      "post": {
+        "description": "The status is Pending (BR-10).",
+        "operationId": "RequestsController_createLoan",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLoanRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoanRequestItemDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, an invalid or expired token, or the account is no longer active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Submit an own loan request (all roles)",
+        "tags": [
+          "Requests"
+        ]
+      }
+    },
+    "/api/requests/permission": {
+      "post": {
+        "description": "The status is Pending (BR-10).",
+        "operationId": "RequestsController_createPermission",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePermissionRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionRequestItemDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid data, a date in the past, or a start time that is not earlier than the end time",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, an invalid or expired token, or the account is no longer active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Submit an own permission request (all roles)",
+        "tags": [
+          "Requests"
+        ]
+      }
+    },
+    "/api/requests/mine": {
+      "get": {
+        "operationId": "RequestsController_findMine",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The own requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/LeaveRequestItemDto"
+                      },
+                      {
+                        "$ref": "#/components/schemas/LoanRequestItemDto"
+                      },
+                      {
+                        "$ref": "#/components/schemas/PermissionRequestItemDto"
+                      }
+                    ],
+                    "discriminator": {
+                      "propertyName": "type",
+                      "mapping": {
+                        "leave": "#/components/schemas/LeaveRequestItemDto",
+                        "loan": "#/components/schemas/LoanRequestItemDto",
+                        "permission": "#/components/schemas/PermissionRequestItemDto"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, an invalid or expired token, or the account is no longer active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the own requests of all three types, newest first (all roles)",
+        "tags": [
+          "Requests"
+        ]
+      }
+    },
+    "/api/requests/pending": {
+      "get": {
+        "description": "BR-11: a Manager sees the requests of the employees they manage, the HR Admin those of every employee. The own requests are never listed.",
+        "operationId": "RequestsController_findPending",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The Pending requests, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/PendingLeaveItemDto"
+                      },
+                      {
+                        "$ref": "#/components/schemas/PendingLoanItemDto"
+                      },
+                      {
+                        "$ref": "#/components/schemas/PendingPermissionItemDto"
+                      }
+                    ],
+                    "discriminator": {
+                      "propertyName": "type",
+                      "mapping": {
+                        "leave": "#/components/schemas/PendingLeaveItemDto",
+                        "loan": "#/components/schemas/PendingLoanItemDto",
+                        "permission": "#/components/schemas/PendingPermissionItemDto"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, an invalid or expired token, or the account is no longer active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role of the user is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the Pending requests the user may process (Manager, HR Admin)",
+        "tags": [
+          "Requests"
+        ]
+      }
+    },
+    "/api/requests/{type}/{id}/approve": {
+      "patch": {
+        "description": "BR-11: a Manager processes only the requests of the employees they manage, the HR Admin those of every employee; nobody processes their own request, and only a Pending request can be processed. The employee gets a notification.",
+        "operationId": "RequestsController_approve",
+        "parameters": [
+          {
+            "name": "type",
+            "required": true,
+            "in": "path",
+            "description": "Type of the request",
+            "schema": {
+              "enum": [
+                "leave",
+                "loan",
+                "permission"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Id of the request in its type",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request with its new status and the reviewer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DecidedLeaveRequestItemDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DecidedLoanRequestItemDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DecidedPermissionRequestItemDto"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "type",
+                    "mapping": {
+                      "leave": "#/components/schemas/DecidedLeaveRequestItemDto",
+                      "loan": "#/components/schemas/DecidedLoanRequestItemDto",
+                      "permission": "#/components/schemas/DecidedPermissionRequestItemDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown type, or the id is not an integer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, an invalid or expired token, or the account is no longer active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role of the user is not allowed, or it is the own request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request not found, or not of an employee of the team",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This request has already been processed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Approve a Pending request of the team (Manager, HR Admin)",
+        "tags": [
+          "Requests"
+        ]
+      }
+    },
+    "/api/requests/{type}/{id}/reject": {
+      "patch": {
+        "description": "BR-11: a Manager processes only the requests of the employees they manage, the HR Admin those of every employee; nobody processes their own request, and only a Pending request can be processed. The employee gets a notification.",
+        "operationId": "RequestsController_reject",
+        "parameters": [
+          {
+            "name": "type",
+            "required": true,
+            "in": "path",
+            "description": "Type of the request",
+            "schema": {
+              "enum": [
+                "leave",
+                "loan",
+                "permission"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Id of the request in its type",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request with its new status and the reviewer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DecidedLeaveRequestItemDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DecidedLoanRequestItemDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DecidedPermissionRequestItemDto"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "type",
+                    "mapping": {
+                      "leave": "#/components/schemas/DecidedLeaveRequestItemDto",
+                      "loan": "#/components/schemas/DecidedLoanRequestItemDto",
+                      "permission": "#/components/schemas/DecidedPermissionRequestItemDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown type, or the id is not an integer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, an invalid or expired token, or the account is no longer active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role of the user is not allowed, or it is the own request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request not found, or not of an employee of the team",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This request has already been processed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reject a Pending request of the team (Manager, HR Admin)",
+        "tags": [
+          "Requests"
+        ]
+      }
+    },
+    "/api/notifications": {
+      "get": {
+        "operationId": "NotificationsController_findMine",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The own notifications",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NotificationItemDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, an invalid or expired token, or the account is no longer active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the own notifications, newest first (all roles)",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/api/notifications/unread-count": {
+      "get": {
+        "operationId": "NotificationsController_countUnread",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The number of unread notifications",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnreadCountDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, an invalid or expired token, or the account is no longer active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Count the own unread notifications (all roles)",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/api/notifications/{id}/read": {
+      "patch": {
+        "description": "A notification that is already read stays read. A notification of another user answers 404.",
+        "operationId": "NotificationsController_markRead",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Id of the notification",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The notification, now read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationItemDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The id is not an integer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, an invalid or expired token, or the account is no longer active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Notification not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark an own notification as read (all roles)",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/api/dashboard": {
+      "get": {
+        "description": "BR-13: an Employee gets the own attendance today and the own requests per status (scope self); a Manager gets the attendance today and the Pending requests of their team (scope team); the HR Admin gets them for every active employee (scope company).",
+        "operationId": "DashboardController_getDashboard",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The dashboard of the role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/EmployeeDashboardDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TeamDashboardDto"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, an invalid or expired token, or the account is no longer active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get the dashboard of the user, scoped by role (all roles)",
+        "tags": [
+          "Dashboard"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "BestHR HRMS API",
+    "description": "REST API of the HRMS: authentication and roles, employees and departments, attendance, requests (leave, loan, permission), notifications and the dashboard.\n\nRoles: Employee < Manager < HR Admin. A higher role can call every route of a lower role.\n\nLog in with POST /api/auth/login, then use Authorize with the token.",
+    "version": "0.1.0",
+    "contact": {}
+  },
+  "tags": [
+    {
+      "name": "Health",
+      "description": "Service status"
+    },
+    {
+      "name": "Auth",
+      "description": "Login with email and password"
+    },
+    {
+      "name": "Departments",
+      "description": "Departments (created by seed data only)"
+    },
+    {
+      "name": "Employees",
+      "description": "Employee management (HR Admin)"
+    },
+    {
+      "name": "Attendance",
+      "description": "Own check-in and check-out"
+    },
+    {
+      "name": "Requests",
+      "description": "Leave, loan and permission requests"
+    },
+    {
+      "name": "Notifications",
+      "description": "Own notifications, created by the system"
+    },
+    {
+      "name": "Dashboard",
+      "description": "Summary scoped by role"
+    }
+  ],
+  "servers": [],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http",
+        "description": "The token returned by POST /api/auth/login."
+      }
+    },
+    "schemas": {
+      "LoginDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ]
+      },
+      "LoginUserDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "Employee",
+              "Manager",
+              "HR Admin"
+            ]
+          }
+        },
+        "required": [
+          "userId",
+          "firstName",
+          "lastName",
+          "email",
+          "role"
+        ]
+      },
+      "LoginResponseDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "JWT, sent as \"Authorization: Bearer <token>\" on every protected route"
+          },
+          "user": {
+            "$ref": "#/components/schemas/LoginUserDto"
+          }
+        },
+        "required": [
+          "token",
+          "user"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "number",
+            "example": 400
+          },
+          "message": {
+            "description": "One text, or the failed validation rules",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ],
+            "example": [
+              "email must be an email"
+            ]
+          },
+          "error": {
+            "type": "string",
+            "example": "Bad Request"
+          }
+        },
+        "required": [
+          "statusCode",
+          "message"
+        ]
+      },
+      "CreateEmployeeDto": {
+        "type": "object",
+        "properties": {
+          "hireDate": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "format": "date",
+            "example": "2026-01-15"
+          },
+          "firstName": {
+            "type": "string",
+            "maxLength": 50
+          },
+          "lastName": {
+            "type": "string",
+            "maxLength": 50
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 100,
+            "format": "email"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 8
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "Employee",
+              "Manager",
+              "HR Admin"
+            ]
+          },
+          "position": {
+            "type": "string",
+            "maxLength": 50
+          },
+          "departmentId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "managerId": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "hireDate",
+          "firstName",
+          "lastName",
+          "email",
+          "password",
+          "role",
+          "position",
+          "departmentId",
+          "managerId"
+        ]
+      },
+      "EmployeeResponseDto": {
+        "type": "object",
+        "properties": {
+          "hireDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-01-15"
+          },
+          "userId": {
+            "type": "number"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "Employee",
+              "Manager",
+              "HR Admin"
+            ]
+          },
+          "status": {
+            "type": "boolean",
+            "description": "true: active, false: deactivated"
+          },
+          "position": {
+            "type": "string"
+          },
+          "departmentId": {
+            "type": "number"
+          },
+          "managerId": {
+            "type": "number",
+            "description": "User id of the manager"
+          }
+        },
+        "required": [
+          "hireDate",
+          "userId",
+          "firstName",
+          "lastName",
+          "email",
+          "role",
+          "status",
+          "position",
+          "departmentId",
+          "managerId"
+        ]
+      },
+      "EmployeeListItemDto": {
+        "type": "object",
+        "properties": {
+          "hireDate": {
+            "type": "string",
+            "nullable": true,
+            "format": "date",
+            "example": "2026-01-15"
+          },
+          "userId": {
+            "type": "number"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "Employee",
+              "Manager",
+              "HR Admin"
+            ]
+          },
+          "status": {
+            "type": "boolean",
+            "description": "true: active, false: deactivated"
+          },
+          "position": {
+            "type": "string",
+            "nullable": true
+          },
+          "departmentName": {
+            "type": "string"
+          },
+          "managerName": {
+            "type": "string",
+            "description": "First and last name of the manager"
+          }
+        },
+        "required": [
+          "hireDate",
+          "userId",
+          "firstName",
+          "lastName",
+          "email",
+          "role",
+          "status",
+          "position",
+          "departmentName",
+          "managerName"
+        ]
+      },
+      "ManagerOptionDto": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "enum": [
+              "Manager",
+              "HR Admin"
+            ],
+            "type": "string"
+          },
+          "userId": {
+            "type": "number"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "userId",
+          "firstName",
+          "lastName"
+        ]
+      },
+      "EmployeeDetailsDto": {
+        "type": "object",
+        "properties": {
+          "hireDate": {
+            "type": "string",
+            "nullable": true,
+            "format": "date",
+            "example": "2026-01-15"
+          },
+          "userId": {
+            "type": "number"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "Employee",
+              "Manager",
+              "HR Admin"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "type": "boolean",
+            "description": "true: active, false: deactivated"
+          },
+          "position": {
+            "type": "string",
+            "nullable": true
+          },
+          "departmentName": {
+            "type": "string"
+          },
+          "managerName": {
+            "type": "string",
+            "description": "First and last name of the manager"
+          },
+          "departmentId": {
+            "type": "number"
+          },
+          "managerId": {
+            "type": "number",
+            "description": "User id of the manager"
+          }
+        },
+        "required": [
+          "hireDate",
+          "userId",
+          "firstName",
+          "lastName",
+          "email",
+          "role",
+          "status",
+          "position",
+          "departmentName",
+          "managerName",
+          "departmentId",
+          "managerId"
+        ]
+      },
+      "AssignEmployeeDto": {
+        "type": "object",
+        "properties": {
+          "departmentId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "managerId": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "departmentId",
+          "managerId"
+        ]
+      },
+      "UpdateEmployeeDto": {
+        "type": "object",
+        "properties": {
+          "hireDate": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "format": "date",
+            "example": "2026-01-15"
+          },
+          "firstName": {
+            "type": "string",
+            "maxLength": 50
+          },
+          "lastName": {
+            "type": "string",
+            "maxLength": 50
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 100,
+            "format": "email"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "Employee",
+              "Manager",
+              "HR Admin"
+            ]
+          },
+          "position": {
+            "type": "string",
+            "maxLength": 50
+          }
+        }
+      },
+      "Department": {
+        "type": "object",
+        "properties": {
+          "departmentId": {
+            "type": "number"
+          },
+          "departmentName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "departmentId",
+          "departmentName"
+        ]
+      },
+      "AttendanceRecordDto": {
+        "type": "object",
+        "properties": {
+          "attendanceDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-03-10"
+          },
+          "checkInTime": {
+            "type": "string",
+            "nullable": true,
+            "example": "08:00:00"
+          },
+          "checkOutTime": {
+            "type": "string",
+            "nullable": true,
+            "example": "16:30:00"
+          },
+          "workingHours": {
+            "type": "number",
+            "nullable": true,
+            "description": "Calculated by the server on check-out (BR-08); null until then",
+            "example": 8.5
+          },
+          "attendanceId": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "attendanceDate",
+          "checkInTime",
+          "checkOutTime",
+          "workingHours",
+          "attendanceId"
+        ]
+      },
+      "NoAttendanceTodayDto": {
+        "type": "object",
+        "properties": {
+          "attendanceDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-03-10"
+          },
+          "checkInTime": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              null
+            ]
+          },
+          "checkOutTime": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              null
+            ]
+          },
+          "workingHours": {
+            "type": "number",
+            "nullable": true,
+            "enum": [
+              null
+            ]
+          }
+        },
+        "required": [
+          "attendanceDate",
+          "checkInTime",
+          "checkOutTime",
+          "workingHours"
+        ]
+      },
+      "LeaveRequestItemDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "leave"
+            ]
+          },
+          "leaveType": {
+            "type": "string",
+            "example": "Annual"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-03-15"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-03-17"
+          },
+          "requestId": {
+            "type": "number",
+            "description": "Id in the table of its type, unique only together with type"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "requestStatus": {
+            "enum": [
+              "Pending",
+              "Approved",
+              "Rejected"
+            ],
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "leaveType",
+          "startDate",
+          "endDate",
+          "requestId",
+          "reason",
+          "requestStatus",
+          "createdAt"
+        ]
+      },
+      "LoanRequestItemDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "loan"
+            ]
+          },
+          "loanAmount": {
+            "type": "number",
+            "example": 1500.5
+          },
+          "requestId": {
+            "type": "number",
+            "description": "Id in the table of its type, unique only together with type"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "requestStatus": {
+            "enum": [
+              "Pending",
+              "Approved",
+              "Rejected"
+            ],
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "loanAmount",
+          "requestId",
+          "reason",
+          "requestStatus",
+          "createdAt"
+        ]
+      },
+      "PermissionRequestItemDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "permission"
+            ]
+          },
+          "permissionDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-03-10"
+          },
+          "startTime": {
+            "type": "string",
+            "example": "10:00:00"
+          },
+          "endTime": {
+            "type": "string",
+            "example": "12:30:00"
+          },
+          "requestId": {
+            "type": "number",
+            "description": "Id in the table of its type, unique only together with type"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "requestStatus": {
+            "enum": [
+              "Pending",
+              "Approved",
+              "Rejected"
+            ],
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "permissionDate",
+          "startTime",
+          "endTime",
+          "requestId",
+          "reason",
+          "requestStatus",
+          "createdAt"
+        ]
+      },
+      "DecidedLeaveRequestItemDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "leave"
+            ]
+          },
+          "leaveType": {
+            "type": "string",
+            "example": "Annual"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-03-15"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-03-17"
+          },
+          "requestId": {
+            "type": "number",
+            "description": "Id in the table of its type, unique only together with type"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "requestStatus": {
+            "enum": [
+              "Pending",
+              "Approved",
+              "Rejected"
+            ],
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "approvedBy": {
+            "type": "number",
+            "description": "User id of the reviewer"
+          }
+        },
+        "required": [
+          "type",
+          "leaveType",
+          "startDate",
+          "endDate",
+          "requestId",
+          "reason",
+          "requestStatus",
+          "createdAt",
+          "approvedBy"
+        ]
+      },
+      "DecidedLoanRequestItemDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "loan"
+            ]
+          },
+          "loanAmount": {
+            "type": "number",
+            "example": 1500.5
+          },
+          "requestId": {
+            "type": "number",
+            "description": "Id in the table of its type, unique only together with type"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "requestStatus": {
+            "enum": [
+              "Pending",
+              "Approved",
+              "Rejected"
+            ],
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "approvedBy": {
+            "type": "number",
+            "description": "User id of the reviewer"
+          }
+        },
+        "required": [
+          "type",
+          "loanAmount",
+          "requestId",
+          "reason",
+          "requestStatus",
+          "createdAt",
+          "approvedBy"
+        ]
+      },
+      "DecidedPermissionRequestItemDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "permission"
+            ]
+          },
+          "permissionDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-03-10"
+          },
+          "startTime": {
+            "type": "string",
+            "example": "10:00:00"
+          },
+          "endTime": {
+            "type": "string",
+            "example": "12:30:00"
+          },
+          "requestId": {
+            "type": "number",
+            "description": "Id in the table of its type, unique only together with type"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "requestStatus": {
+            "enum": [
+              "Pending",
+              "Approved",
+              "Rejected"
+            ],
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "approvedBy": {
+            "type": "number",
+            "description": "User id of the reviewer"
+          }
+        },
+        "required": [
+          "type",
+          "permissionDate",
+          "startTime",
+          "endTime",
+          "requestId",
+          "reason",
+          "requestStatus",
+          "createdAt",
+          "approvedBy"
+        ]
+      },
+      "PendingLeaveDetailsDto": {
+        "type": "object",
+        "properties": {
+          "startDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-03-15"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-03-17"
+          },
+          "leaveType": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "startDate",
+          "endDate",
+          "leaveType",
+          "reason"
+        ]
+      },
+      "PendingLeaveItemDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "leave"
+            ]
+          },
+          "details": {
+            "$ref": "#/components/schemas/PendingLeaveDetailsDto"
+          },
+          "id": {
+            "type": "number",
+            "description": "Id in the table of its type, unique only together with type"
+          },
+          "employeeId": {
+            "type": "number",
+            "description": "User id of the employee who submitted the request"
+          },
+          "employeeName": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "details",
+          "id",
+          "employeeId",
+          "employeeName",
+          "createdAt"
+        ]
+      },
+      "PendingLoanDetailsDto": {
+        "type": "object",
+        "properties": {
+          "loanAmount": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "loanAmount",
+          "reason"
+        ]
+      },
+      "PendingLoanItemDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "loan"
+            ]
+          },
+          "details": {
+            "$ref": "#/components/schemas/PendingLoanDetailsDto"
+          },
+          "id": {
+            "type": "number",
+            "description": "Id in the table of its type, unique only together with type"
+          },
+          "employeeId": {
+            "type": "number",
+            "description": "User id of the employee who submitted the request"
+          },
+          "employeeName": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "details",
+          "id",
+          "employeeId",
+          "employeeName",
+          "createdAt"
+        ]
+      },
+      "PendingPermissionDetailsDto": {
+        "type": "object",
+        "properties": {
+          "permissionDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-03-10"
+          },
+          "startTime": {
+            "type": "string",
+            "example": "10:00:00"
+          },
+          "endTime": {
+            "type": "string",
+            "example": "12:30:00"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "permissionDate",
+          "startTime",
+          "endTime",
+          "reason"
+        ]
+      },
+      "PendingPermissionItemDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "permission"
+            ]
+          },
+          "details": {
+            "$ref": "#/components/schemas/PendingPermissionDetailsDto"
+          },
+          "id": {
+            "type": "number",
+            "description": "Id in the table of its type, unique only together with type"
+          },
+          "employeeId": {
+            "type": "number",
+            "description": "User id of the employee who submitted the request"
+          },
+          "employeeName": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "details",
+          "id",
+          "employeeId",
+          "employeeName",
+          "createdAt"
+        ]
+      },
+      "CreateLeaveRequestDto": {
+        "type": "object",
+        "properties": {
+          "leaveType": {
+            "type": "string",
+            "maxLength": 30,
+            "example": "Annual"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2030-03-15"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2030-03-17"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "example": "Family trip"
+          }
+        },
+        "required": [
+          "leaveType",
+          "startDate",
+          "endDate",
+          "reason"
+        ]
+      },
+      "CreateLoanRequestDto": {
+        "type": "object",
+        "properties": {
+          "loanAmount": {
+            "type": "number",
+            "maximum": 99999999.99,
+            "minimum": 0,
+            "description": "At most 2 decimals",
+            "exclusiveMinimum": true,
+            "example": 1500.5
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "example": "Family trip"
+          }
+        },
+        "required": [
+          "loanAmount",
+          "reason"
+        ]
+      },
+      "CreatePermissionRequestDto": {
+        "type": "object",
+        "properties": {
+          "permissionDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2030-03-15"
+          },
+          "startTime": {
+            "type": "string",
+            "description": "HH:MM or HH:MM:SS",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d(:[0-5]\\d)?$",
+            "example": "10:00"
+          },
+          "endTime": {
+            "type": "string",
+            "description": "HH:MM or HH:MM:SS",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d(:[0-5]\\d)?$",
+            "example": "12:30"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "example": "Family trip"
+          }
+        },
+        "required": [
+          "permissionDate",
+          "startTime",
+          "endTime",
+          "reason"
+        ]
+      },
+      "NotificationItemDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "example": "Leave request approved"
+          },
+          "notificationType": {
+            "type": "string",
+            "nullable": true,
+            "example": "request"
+          },
+          "notificationId": {
+            "type": "number"
+          },
+          "message": {
+            "type": "string"
+          },
+          "isRead": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "notificationType",
+          "notificationId",
+          "message",
+          "isRead",
+          "createdAt"
+        ]
+      },
+      "UnreadCountDto": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "count"
+        ]
+      },
+      "OwnAttendanceDto": {
+        "type": "object",
+        "properties": {
+          "checkInTime": {
+            "type": "string",
+            "nullable": true,
+            "example": "08:00:00"
+          },
+          "checkOutTime": {
+            "type": "string",
+            "nullable": true,
+            "example": null
+          },
+          "workingHours": {
+            "type": "number",
+            "nullable": true,
+            "description": "null until check-out",
+            "example": null
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "NotCheckedIn",
+              "CheckedIn",
+              "CheckedOut"
+            ]
+          }
+        },
+        "required": [
+          "checkInTime",
+          "checkOutTime",
+          "workingHours",
+          "status"
+        ]
+      },
+      "RequestStatusCountsDto": {
+        "type": "object",
+        "properties": {
+          "pending": {
+            "type": "number"
+          },
+          "approved": {
+            "type": "number"
+          },
+          "rejected": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "pending",
+          "approved",
+          "rejected"
+        ]
+      },
+      "EmployeeDashboardDto": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "Employee"
+            ]
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "self"
+            ]
+          },
+          "attendance": {
+            "$ref": "#/components/schemas/OwnAttendanceDto"
+          },
+          "requests": {
+            "$ref": "#/components/schemas/RequestStatusCountsDto"
+          }
+        },
+        "required": [
+          "role",
+          "scope",
+          "attendance",
+          "requests"
+        ]
+      },
+      "TeamAttendanceDto": {
+        "type": "object",
+        "properties": {
+          "totalEmployees": {
+            "type": "number"
+          },
+          "checkedIn": {
+            "type": "number",
+            "description": "Checked in today, not checked out yet"
+          },
+          "checkedOut": {
+            "type": "number",
+            "description": "Checked in and out today"
+          },
+          "notCheckedIn": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "totalEmployees",
+          "checkedIn",
+          "checkedOut",
+          "notCheckedIn"
+        ]
+      },
+      "PendingCountsDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "leave": {
+            "type": "number"
+          },
+          "loan": {
+            "type": "number"
+          },
+          "permission": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "leave",
+          "loan",
+          "permission"
+        ]
+      },
+      "TeamRequestsDto": {
+        "type": "object",
+        "properties": {
+          "pending": {
+            "$ref": "#/components/schemas/PendingCountsDto"
+          }
+        },
+        "required": [
+          "pending"
+        ]
+      },
+      "TeamDashboardDto": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "Manager",
+              "HR Admin"
+            ]
+          },
+          "scope": {
+            "enum": [
+              "team",
+              "company"
+            ],
+            "type": "string"
+          },
+          "attendance": {
+            "$ref": "#/components/schemas/TeamAttendanceDto"
+          },
+          "requests": {
+            "$ref": "#/components/schemas/TeamRequestsDto"
+          }
+        },
+        "required": [
+          "role",
+          "scope",
+          "attendance",
+          "requests"
+        ]
+      }
+    }
+  }
+}
