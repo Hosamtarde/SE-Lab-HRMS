@@ -70,7 +70,7 @@ describe('LoginPage', () => {
     expect(localStorage.getItem('token')).toBeNull();
   });
 
-  it('shows a loading state, then logs in and redirects to the home page', async () => {
+  it('shows a loading state, then logs in and redirects to the dashboard', async () => {
     let respond!: (response: Response) => void;
     fetchMock.mockReturnValue(
       new Promise((resolve) => {
@@ -91,7 +91,7 @@ describe('LoginPage', () => {
 
     respond(new Response(JSON.stringify({ token: 'abc123', user: USER })));
 
-    await screen.findByRole('heading', { name: 'Home' });
+    await screen.findByRole('heading', { name: 'Dashboard' });
     const userMenu = screen.getByRole('button', { name: 'User menu' });
     within(userMenu).getByText('Sara Ahmad');
     within(userMenu).getByText('HR Admin');
