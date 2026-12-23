@@ -1,0 +1,159 @@
+name: Deploy
+
+# Continuous deployment to Railway (see docs/DEPLOYMENT.md).
+# Runs after a successful CI run on a push to main, or by hand from the Actions tab.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time; a new one waits for the running one instead of cancelling it.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  RAILWAY_CLI_VERSION: 5.91.2
+  # The commit CI tested (workflow_run), or the head of main (workflow_dispatch).
+  DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  backend:
+    name: Deploy backend
+    # Only a successful CI run of a push to main, or a manual run on main.
+    if: >-
+      (github.event_name == 'workflow_run'
+        && github.event.workflow_run.conclusion == 'success'
+        && github.event.workflow_run.event == 'push')
+      || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+
+    steps:
+      - name: Check out the tested commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.DEPLOY_SHA }}
+          persist-credentials: false
+
+      - name: Check the deployment settings
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: |
+          if [ -z "$RAILWAY_TOKEN" ]; then
+            echo "::error::The RAILWAY_TOKEN secret is not set (see docs/DEPLOYMENT.md)."
+            exit 1
+          fi
+
+      - name: Install the Railway CLI
+        run: npm install --global "@railway/cli@${RAILWAY_CLI_VERSION}"
+
+      - name: Build and deploy the backend
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          SERVICE: ${{ vars.RAILWAY_BACKEND_SERVICE || 'backend' }}
+        run: railway up backend --path-as-root --service "$SERVICE" --ci
+
+  frontend:
+    name: Deploy frontend
+    needs: backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+
+    steps:
+      - name: Check out the tested commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.DEPLOY_SHA }}
+          persist-credentials: false
+
+      - name: Install the Railway CLI
+        run: npm install --global "@railway/cli@${RAILWAY_CLI_VERSION}"
+
+      - name: Build and deploy the frontend
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          SERVICE: ${{ vars.RAILWAY_FRONTEND_SERVICE || 'frontend' }}
+        run: railway up frontend --path-as-root --service "$SERVICE" --ci
+
+  smoke-tests:
+    name: Smoke tests on the public URL
+    needs: frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: ${{ vars.PUBLIC_URL }}
+
+    steps:
+      - name: Run the smoke tests
+        env:
+          PUBLIC_URL: ${{ vars.PUBLIC_URL }}
+        run: |
+          set -u
+          if [ -z "$PUBLIC_URL" ]; then
+            echo "::error::The PUBLIC_URL variable is not set (see docs/DEPLOYMENT.md)."
+            exit 1
+          fi
+          BASE="${PUBLIC_URL%/}"
+          BODY="$(mktemp)"
+
+          # Prints the HTTP status of a request; the response body is written to $BODY.
+          status() {
+            curl -sS -L -o "$BODY" -w '%{http_code}' --max-time 30 "$@" || echo 000
+          }
+
+          # The new release needs time to pass its health check and replace the old one,
+          # and a sleeping free-plan service needs time to wake up: retry for up to 5 minutes.
+          echo "1. Health check: GET $BASE/api/health"
+          for attempt in $(seq 1 30); do
+            code="$(status "$BASE/api/health")"
+            if [ "$code" = "200" ] && grep -q '"status":"ok"' "$BODY"; then
+              echo "   200 {\"status\":\"ok\"}"
+              break
+            fi
+            if [ "$attempt" -eq 30 ]; then
+              echo "::error::Health check failed (last status $code)."
+              cat "$BODY"
+              exit 1
+            fi
+            echo "   status $code, retrying in 10s ($attempt/30) ..."
+            sleep 10
+          done
+
+          failed=0
+          check() {
+            if [ "$2" = "$3" ]; then
+              echo "   OK ($2)"
+            else
+              echo "::error::$1: expected $3, got $2."
+              failed=1
+            fi
+          }
+
+          echo "2. Home page: GET $BASE/"
+          code="$(status "$BASE/")"
+          grep -q 'id="root"' "$BODY" || code="$code (no application root element)"
+          check "Home page" "$code" "200"
+
+          echo "3. API documentation: GET $BASE/api/docs and $BASE/api/docs-json"
+          check "API documentation page" "$(status "$BASE/api/docs")" "200"
+          code="$(status "$BASE/api/docs-json")"
+          grep -q '"openapi"' "$BODY" || code="$code (not an OpenAPI document)"
+          check "OpenAPI document" "$code" "200"
+
+          echo "4. Rejected login: POST $BASE/api/auth/login with unknown credentials"
+          check "Rejected login" "$(status -X POST "$BASE/api/auth/login" \
+            -H 'Content-Type: application/json' \
+            -d '{"email":"smoke-test@hrms.invalid","password":"not-a-real-password"}')" "401"
+
+          rm -f "$BODY"
+          exit "$failed"

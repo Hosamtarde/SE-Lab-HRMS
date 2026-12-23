@@ -14,7 +14,8 @@ RUN npm run build
 FROM nginxinc/nginx-unprivileged:alpine AS runtime
 # Non-secret defaults; override them when the container starts.
 ENV PORT=8080 \
-    BACKEND_URL=http://backend:3000
+    BACKEND_URL=http://backend:3000 \
+    NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
 # The official entrypoint runs envsubst on /etc/nginx/templates/*.template
 # and writes the result to /etc/nginx/conf.d/.
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
