@@ -1,5 +1,7 @@
 # nginx server for the HRMS web application.
 # ${PORT} and ${BACKEND_URL} are filled in from the environment when the container starts.
+# ${NGINX_LOCAL_RESOLVERS} is the container's DNS server, set by the entrypoint
+# (NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 in Dockerfile.prod).
 
 server {
     listen ${PORT};
@@ -24,9 +26,16 @@ server {
     add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
     add_header Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
 
+    # The backend name is resolved per request (cached 10s), not once at start-up: nginx starts even
+    # when the name does not resolve yet, and follows the backend when a redeploy changes its address.
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
+    resolver_timeout 5s;
+
     # API on the same origin, forwarded to the backend.
     location /api/ {
-        proxy_pass ${BACKEND_URL};
+        # A variable makes nginx use the resolver above; without a URI part the request URI is passed as is.
+        set $backend_upstream "${BACKEND_URL}";
+        proxy_pass $backend_upstream;
         proxy_http_version 1.1;
         proxy_ssl_server_name on;
         proxy_set_header X-Real-IP $remote_addr;
