@@ -1,14 +1,27 @@
 import { Repository } from 'typeorm';
 import { RequestStatus } from '../../common/enums/request-status.enum';
+import { AttendanceRecord } from '../../attendance/entities/attendance-record.entity';
 import { EmployeeProfile } from '../../employees/entities/employee-profile.entity';
+import { User } from '../../employees/entities/user.entity';
+import { LeaveRequest } from '../../requests/entities/leave-request.entity';
+import { LoanRequest } from '../../requests/entities/loan-request.entity';
+import { PermissionRequest } from '../../requests/entities/permission-request.entity';
 import { DashboardRepository } from './dashboard.repository';
 
-// The project repositories are typed by entity; the fakes stand in for any.
-type AnyRepository = Repository<any>;
+// The project repositories are typed by entity; the fakes stand in for each.
+type AnyRepository = Repository<User> &
+  Repository<AttendanceRecord> &
+  Repository<LeaveRequest> &
+  Repository<LoanRequest> &
+  Repository<PermissionRequest>;
 
 // A query builder that records every call and resolves the terminal calls
 // with the given results.
-function fakeQueryBuilder(results: { rawMany?: unknown; rawOne?: unknown; count?: number }) {
+function fakeQueryBuilder(results: {
+  rawMany?: unknown;
+  rawOne?: unknown;
+  count?: number;
+}) {
   const calls: [string, unknown[]][] = [];
   const builder: Record<string, unknown> = {};
   for (const name of [
@@ -25,9 +38,9 @@ function fakeQueryBuilder(results: { rawMany?: unknown; rawOne?: unknown; count?
       return builder;
     };
   }
-  builder.getRawMany = async () => results.rawMany;
-  builder.getRawOne = async () => results.rawOne;
-  builder.getCount = async () => results.count;
+  builder.getRawMany = () => Promise.resolve(results.rawMany);
+  builder.getRawOne = () => Promise.resolve(results.rawOne);
+  builder.getCount = () => Promise.resolve(results.count);
   return { builder, calls };
 }
 
@@ -43,7 +56,9 @@ function fakeRepository(results: Parameters<typeof fakeQueryBuilder>[0]) {
 }
 
 const teamJoined = (calls: [string, unknown[]][]) =>
-  calls.some(([name, args]) => name === 'innerJoin' && args[0] === EmployeeProfile);
+  calls.some(
+    ([name, args]) => name === 'innerJoin' && args[0] === EmployeeProfile,
+  );
 
 function build(parts: {
   users?: ReturnType<typeof fakeRepository>;
@@ -68,7 +83,9 @@ describe('DashboardRepository', () => {
     const attendance = fakeRepository({});
     attendance.repository.findOne.mockResolvedValue(null);
 
-    await expect(build({ attendance }).findOwnAttendance(12, '2026-03-10')).resolves.toBeNull();
+    await expect(
+      build({ attendance }).findOwnAttendance(12, '2026-03-10'),
+    ).resolves.toBeNull();
     expect(attendance.repository.findOne).toHaveBeenCalledWith({
       select: { checkInTime: true, checkOutTime: true, workingHours: true },
       where: { userId: 12, attendanceDate: '2026-03-10' },
@@ -83,7 +100,9 @@ describe('DashboardRepository', () => {
           { status: RequestStatus.Rejected, count: '1' },
         ],
       });
-      const loan = fakeRepository({ rawMany: [{ status: RequestStatus.Approved, count: '3' }] });
+      const loan = fakeRepository({
+        rawMany: [{ status: RequestStatus.Approved, count: '3' }],
+      });
       const permission = fakeRepository({
         rawMany: [
           { status: RequestStatus.Pending, count: '1' },
@@ -103,7 +122,9 @@ describe('DashboardRepository', () => {
     });
 
     it('gives zeros when the user has no requests and ignores an unknown status', async () => {
-      const leave = fakeRepository({ rawMany: [{ status: 'Cancelled', count: '9' }] });
+      const leave = fakeRepository({
+        rawMany: [{ status: 'Cancelled', count: '9' }],
+      });
       const loan = fakeRepository({ rawMany: [] });
       const permission = fakeRepository({ rawMany: [] });
 
@@ -119,12 +140,17 @@ describe('DashboardRepository', () => {
         rawOne: { totalEmployees: '5', checkedIn: '3', checkedOut: '1' },
       });
 
-      await expect(build({ users }).countAttendance(null, '2026-03-10')).resolves.toEqual({
+      await expect(
+        build({ users }).countAttendance(null, '2026-03-10'),
+      ).resolves.toEqual({
         totalEmployees: 5,
         checkedIn: 3,
         checkedOut: 1,
       });
-      expect(users.query.calls).toContainEqual(['where', ['employee.status = :active', { active: true }]]);
+      expect(users.query.calls).toContainEqual([
+        'where',
+        ['employee.status = :active', { active: true }],
+      ]);
       expect(teamJoined(users.query.calls)).toBe(false);
     });
 
@@ -145,7 +171,9 @@ describe('DashboardRepository', () => {
     it('gives zeros when the query returns no row', async () => {
       const users = fakeRepository({ rawOne: undefined });
 
-      await expect(build({ users }).countAttendance(5, '2026-03-10')).resolves.toEqual({
+      await expect(
+        build({ users }).countAttendance(5, '2026-03-10'),
+      ).resolves.toEqual({
         totalEmployees: 0,
         checkedIn: 0,
         checkedOut: 0,
@@ -157,23 +185,28 @@ describe('DashboardRepository', () => {
     it.each<[string, number | null, boolean]>([
       ['the whole company', null, false],
       ['a team', 5, true],
-    ])('counts the Pending requests of active employees of %s', async (_, managerId, joined) => {
-      const leave = fakeRepository({ count: 2 });
-      const loan = fakeRepository({ count: 0 });
-      const permission = fakeRepository({ count: 1 });
+    ])(
+      'counts the Pending requests of active employees of %s',
+      async (_, managerId, joined) => {
+        const leave = fakeRepository({ count: 2 });
+        const loan = fakeRepository({ count: 0 });
+        const permission = fakeRepository({ count: 1 });
 
-      await expect(build({ leave, loan, permission }).countPending(managerId)).resolves.toEqual({
-        leave: 2,
-        loan: 0,
-        permission: 1,
-      });
-      for (const part of [leave, loan, permission]) {
-        expect(part.query.calls).toContainEqual([
-          'andWhere',
-          ['employee.status = :active', { active: true }],
-        ]);
-        expect(teamJoined(part.query.calls)).toBe(joined);
-      }
-    });
+        await expect(
+          build({ leave, loan, permission }).countPending(managerId),
+        ).resolves.toEqual({
+          leave: 2,
+          loan: 0,
+          permission: 1,
+        });
+        for (const part of [leave, loan, permission]) {
+          expect(part.query.calls).toContainEqual([
+            'andWhere',
+            ['employee.status = :active', { active: true }],
+          ]);
+          expect(teamJoined(part.query.calls)).toBe(joined);
+        }
+      },
+    );
   });
 });

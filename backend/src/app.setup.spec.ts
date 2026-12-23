@@ -2,6 +2,7 @@ import { Body, Controller, INestApplication, Post } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { IsInt, IsString } from 'class-validator';
 import request from 'supertest';
+import { App } from 'supertest/types';
 import { configureApp } from './app.setup';
 
 class SampleDto {
@@ -22,7 +23,7 @@ class SampleController {
 }
 
 describe('configureApp', () => {
-  let app: INestApplication;
+  let app: INestApplication<App>;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -60,8 +61,11 @@ describe('configureApp', () => {
       .send({ name: 5 })
       .expect(400);
 
-    expect(res.body.message).toEqual(
-      expect.arrayContaining(['name must be a string', 'count must be an integer number']),
+    expect((res.body as { message: string[] }).message).toEqual(
+      expect.arrayContaining([
+        'name must be a string',
+        'count must be an integer number',
+      ]),
     );
   });
 });

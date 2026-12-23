@@ -9,7 +9,6 @@ export function useUnreadNotifications(enabled: boolean): number {
 
   useEffect(() => {
     if (!enabled) {
-      setCount(0);
       return;
     }
     // Ignores a late answer after the top bar was closed.
@@ -30,6 +29,8 @@ export function useUnreadNotifications(enabled: boolean): number {
     return () => {
       ignore = true;
       window.removeEventListener(NOTIFICATIONS_READ_EVENT, load);
+      // Back to 0 when it is disabled, for example after a sign-out.
+      setCount(0);
     };
   }, [enabled]);
 

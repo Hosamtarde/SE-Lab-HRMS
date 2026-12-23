@@ -1,5 +1,7 @@
 import { Controller, Get, INestApplication, UseGuards } from '@nestjs/common';
 import request from 'supertest';
+import { App } from 'supertest/types';
+import { LoginResponse } from '../src/auth/auth.types';
 import { JwtAuthGuard } from '../src/auth/jwt-auth.guard';
 import { Roles } from '../src/auth/roles.decorator';
 import { RolesGuard } from '../src/auth/roles.guard';
@@ -10,6 +12,7 @@ import {
   TEST_EMPLOYEE,
   TEST_MANAGER,
 } from './utils/auth-test-app';
+import { bodyOf } from './utils/response-body';
 
 // Exists only in tests, to check the guards on real routes.
 @Controller('rbac-test')
@@ -40,7 +43,7 @@ class RbacTestController {
 }
 
 describe('Role-based access control (e2e)', () => {
-  let app: INestApplication;
+  let app: INestApplication<App>;
   const tokens = {} as Record<Role, string>;
 
   beforeAll(async () => {
@@ -59,7 +62,7 @@ describe('Role-based access control (e2e)', () => {
       .post('/api/auth/login')
       .send(credentials)
       .expect(200);
-    return res.body.token;
+    return bodyOf<LoginResponse>(res).token;
   }
 
   function get(route: string, token?: string) {

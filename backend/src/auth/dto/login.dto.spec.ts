@@ -20,8 +20,16 @@ describe('LoginDto', () => {
   it.each<[string, object, string[]]>([
     ['an empty body', {}, ['email', 'password']],
     ['an invalid email', { email: 'sara', password: 'x' }, ['email']],
-    ['an empty password', { email: 'sara@company.com', password: '' }, ['password']],
-    ['a password that is not a text', { email: 'sara@company.com', password: 123 }, ['password']],
+    [
+      'an empty password',
+      { email: 'sara@company.com', password: '' },
+      ['password'],
+    ],
+    [
+      'a password that is not a text',
+      { email: 'sara@company.com', password: 123 },
+      ['password'],
+    ],
   ])('rejects %s', async (_, body, fields) => {
     expect(await failedFields(body)).toEqual(fields);
   });

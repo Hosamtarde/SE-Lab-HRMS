@@ -1,18 +1,30 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
 import { Clock, LocalMoment } from '../src/attendance/clock';
+import { LoginResponse } from '../src/auth/auth.types';
 import { LeaveRequest } from '../src/requests/entities/leave-request.entity';
 import { LoanRequest } from '../src/requests/entities/loan-request.entity';
 import { PermissionRequest } from '../src/requests/entities/permission-request.entity';
+import { LoanRequestItem, RequestItem } from '../src/requests/requests.types';
 import {
   createAuthTestApp,
   TEST_ADMIN,
   TEST_EMPLOYEE,
   TEST_MANAGER,
 } from './utils/auth-test-app';
+import { bodyOf, messageOf } from './utils/response-body';
 
 const TODAY = '2026-03-10';
+// One entry of GET /api/requests/mine as JSON.
+interface MineEntry {
+  type: string;
+  requestId: number;
+  requestStatus: string;
+  createdAt: string;
+}
+
 const PATHS = {
   leave: '/api/requests/leave',
   loan: '/api/requests/loan',
@@ -52,7 +64,7 @@ interface Session {
 }
 
 describe('Requests: submit and list own requests (e2e)', () => {
-  let app: INestApplication;
+  let app: INestApplication<App>;
   let dataSource: DataSource;
   // The server clock is fixed to this moment in every test.
   let now: LocalMoment;
@@ -60,12 +72,18 @@ describe('Requests: submit and list own requests (e2e)', () => {
   let manager: Session;
   let admin: Session;
 
-  async function login(credentials: { email: string; password: string }): Promise<Session> {
+  async function login(credentials: {
+    email: string;
+    password: string;
+  }): Promise<Session> {
     const res = await request(app.getHttpServer())
       .post('/api/auth/login')
       .send(credentials)
       .expect(200);
-    return { token: res.body.token, userId: res.body.user.userId };
+    return {
+      token: bodyOf<LoginResponse>(res).token,
+      userId: bodyOf<LoginResponse>(res).user.userId,
+    };
   }
 
   const post = (path: string, session: Session, body: object) =>
@@ -90,7 +108,7 @@ describe('Requests: submit and list own requests (e2e)', () => {
     const dates = dateColumns
       .map((column) => `, DATE_FORMAT(${column}, '%Y-%m-%d') AS ${column}`)
       .join('');
-    const [row] = await dataSource.query(
+    const [row] = await dataSource.query<Record<string, unknown>[]>(
       `SELECT *${dates} FROM ${table} WHERE ${idColumn} = ?`,
       [id],
     );
@@ -154,13 +172,15 @@ describe('Requests: submit and list own requests (e2e)', () => {
         requestStatus: 'Pending',
         ...LEAVE,
       });
-      expect(typeof res.body.requestId).toBe('number');
-      expect(res.body.createdAt).toEqual(expect.any(String));
+      expect(typeof bodyOf<RequestItem>(res).requestId).toBe('number');
+      expect(bodyOf<RequestItem>(res).createdAt).toEqual(expect.any(String));
 
-      const row = await storedRow('leave_requests', 'leave_request_id', res.body.requestId, [
-        'start_date',
-        'end_date',
-      ]);
+      const row = await storedRow(
+        'leave_requests',
+        'leave_request_id',
+        bodyOf<RequestItem>(res).requestId,
+        ['start_date', 'end_date'],
+      );
       expect(row).toMatchObject({
         user_id: employee.userId,
         leave_type: 'Annual',
@@ -184,9 +204,13 @@ describe('Requests: submit and list own requests (e2e)', () => {
         loanAmount: 1500.5,
         reason: 'Car repair',
       });
-      expect(typeof res.body.requestId).toBe('number');
+      expect(typeof bodyOf<RequestItem>(res).requestId).toBe('number');
 
-      const row = await storedRow('loan_requests', 'loan_id', res.body.requestId);
+      const row = await storedRow(
+        'loan_requests',
+        'loan_id',
+        bodyOf<RequestItem>(res).requestId,
+      );
       expect(row).toMatchObject({
         user_id: employee.userId,
         loan_amount: '1500.50',
@@ -197,11 +221,18 @@ describe('Requests: submit and list own requests (e2e)', () => {
     });
 
     it('stores the largest amount of DECIMAL(10,2) exactly', async () => {
-      const res = await post(PATHS.loan, employee, { ...LOAN, loanAmount: 99999999.99 });
+      const res = await post(PATHS.loan, employee, {
+        ...LOAN,
+        loanAmount: 99999999.99,
+      });
 
       expect(res.status).toBe(201);
-      expect(res.body.loanAmount).toBe(99999999.99);
-      const row = await storedRow('loan_requests', 'loan_id', res.body.requestId);
+      expect(bodyOf<LoanRequestItem>(res).loanAmount).toBe(99999999.99);
+      const row = await storedRow(
+        'loan_requests',
+        'loan_id',
+        bodyOf<RequestItem>(res).requestId,
+      );
       expect(row.loan_amount).toBe('99999999.99');
     });
   });
@@ -219,11 +250,14 @@ describe('Requests: submit and list own requests (e2e)', () => {
         endTime: '12:30:00',
         reason: 'Doctor visit',
       });
-      expect(typeof res.body.requestId).toBe('number');
+      expect(typeof bodyOf<RequestItem>(res).requestId).toBe('number');
 
-      const row = await storedRow('permission_requests', 'permission_id', res.body.requestId, [
-        'permission_date',
-      ]);
+      const row = await storedRow(
+        'permission_requests',
+        'permission_id',
+        bodyOf<RequestItem>(res).requestId,
+        ['permission_date'],
+      );
       expect(row).toMatchObject({
         user_id: employee.userId,
         permission_date: TODAY,
@@ -240,18 +274,28 @@ describe('Requests: submit and list own requests (e2e)', () => {
     it.each([
       ['leave', PATHS.leave, LEAVE, 'leave_requests', 'leave_request_id'],
       ['loan', PATHS.loan, LOAN, 'loan_requests', 'loan_id'],
-      ['permission', PATHS.permission, PERMISSION, 'permission_requests', 'permission_id'],
+      [
+        'permission',
+        PATHS.permission,
+        PERMISSION,
+        'permission_requests',
+        'permission_id',
+      ],
     ])(
       'ignores a status, user and approver in the body of a %s request',
       async (_, path, body, table, idColumn) => {
         const res = await post(path, employee, { ...body, ...FORGED });
 
         expect(res.status).toBe(201);
-        expect(res.body.requestStatus).toBe('Pending');
+        expect(bodyOf<RequestItem>(res).requestStatus).toBe('Pending');
         expect(res.body).not.toHaveProperty('userId');
         expect(res.body).not.toHaveProperty('approvedBy');
 
-        const row = await storedRow(table, idColumn, res.body.requestId);
+        const row = await storedRow(
+          table,
+          idColumn,
+          bodyOf<RequestItem>(res).requestId,
+        );
         expect(row.user_id).toBe(employee.userId);
         expect(row.user_id).not.toBe(FORGED.userId);
         expect(row.request_status).toBe('Pending');
@@ -265,7 +309,7 @@ describe('Requests: submit and list own requests (e2e)', () => {
       const res = await post(path, employee, body);
 
       expect(res.status).toBe(400);
-      const messages = ([] as string[]).concat(res.body.message);
+      const messages = ([] as string[]).concat(messageOf(res));
       expect(messages).toContain(message);
     }
 
@@ -278,15 +322,39 @@ describe('Requests: submit and list own requests (e2e)', () => {
 
     describe('leave', () => {
       it.each<[string, object, string]>([
-        ['an end date before the start date', { endDate: '2026-03-14' }, 'The end date cannot be before the start date'],
-        ['a start date in the past', { startDate: '2026-03-09', endDate: '2026-03-12' }, 'The start date cannot be in the past'],
+        [
+          'an end date before the start date',
+          { endDate: '2026-03-14' },
+          'The end date cannot be before the start date',
+        ],
+        [
+          'a start date in the past',
+          { startDate: '2026-03-09', endDate: '2026-03-12' },
+          'The start date cannot be in the past',
+        ],
         ['no reason', { reason: undefined }, 'reason is required'],
         ['a reason of only spaces', { reason: '   ' }, 'reason is required'],
-        ['a reason over 500 characters', { reason: 'a'.repeat(501) }, 'reason must be at most 500 characters'],
+        [
+          'a reason over 500 characters',
+          { reason: 'a'.repeat(501) },
+          'reason must be at most 500 characters',
+        ],
         ['no leave type', { leaveType: '' }, 'leaveType is required'],
-        ['a leave type over 30 characters', { leaveType: 'a'.repeat(31) }, 'leaveType must be at most 30 characters'],
-        ['a start date in another format', { startDate: '15/03/2026' }, 'startDate must have the format YYYY-MM-DD'],
-        ['an end date that does not exist', { endDate: '2026-02-30' }, 'endDate must be a valid date'],
+        [
+          'a leave type over 30 characters',
+          { leaveType: 'a'.repeat(31) },
+          'leaveType must be at most 30 characters',
+        ],
+        [
+          'a start date in another format',
+          { startDate: '15/03/2026' },
+          'startDate must have the format YYYY-MM-DD',
+        ],
+        [
+          'an end date that does not exist',
+          { endDate: '2026-02-30' },
+          'endDate must be a valid date',
+        ],
       ])('answers 400 for %s', async (_, changes, message) => {
         await expect400(PATHS.leave, { ...LEAVE, ...changes }, message);
       });
@@ -296,10 +364,26 @@ describe('Requests: submit and list own requests (e2e)', () => {
       it.each<[string, unknown, string]>([
         ['zero', 0, 'loanAmount must be greater than 0'],
         ['a negative amount', -5, 'loanAmount must be greater than 0'],
-        ['more than 2 decimals', 10.555, 'loanAmount must be a number with at most 2 decimals'],
-        ['an amount too large for the column', 100000000, 'loanAmount must not be greater than 99999999.99'],
-        ['a text', 'abc', 'loanAmount must be a number with at most 2 decimals'],
-        ['no amount', undefined, 'loanAmount must be a number with at most 2 decimals'],
+        [
+          'more than 2 decimals',
+          10.555,
+          'loanAmount must be a number with at most 2 decimals',
+        ],
+        [
+          'an amount too large for the column',
+          100000000,
+          'loanAmount must not be greater than 99999999.99',
+        ],
+        [
+          'a text',
+          'abc',
+          'loanAmount must be a number with at most 2 decimals',
+        ],
+        [
+          'no amount',
+          undefined,
+          'loanAmount must be a number with at most 2 decimals',
+        ],
       ])('answers 400 for %s', async (_, loanAmount, message) => {
         await expect400(PATHS.loan, { ...LOAN, loanAmount }, message);
       });
@@ -311,14 +395,38 @@ describe('Requests: submit and list own requests (e2e)', () => {
 
     describe('permission', () => {
       it.each<[string, object, string]>([
-        ['a date in the past', { permissionDate: '2026-03-09' }, 'The permission date cannot be in the past'],
-        ['a start time equal to the end time', { startTime: '12:30' }, 'The start time must be earlier than the end time'],
-        ['a start time later than the end time', { startTime: '13:00' }, 'The start time must be earlier than the end time'],
+        [
+          'a date in the past',
+          { permissionDate: '2026-03-09' },
+          'The permission date cannot be in the past',
+        ],
+        [
+          'a start time equal to the end time',
+          { startTime: '12:30' },
+          'The start time must be earlier than the end time',
+        ],
+        [
+          'a start time later than the end time',
+          { startTime: '13:00' },
+          'The start time must be earlier than the end time',
+        ],
         ['no reason', { reason: undefined }, 'reason is required'],
-        ['an invalid time', { endTime: '25:00' }, 'endTime must be a time in the format HH:MM'],
-        ['an invalid date', { permissionDate: '2026-13-01' }, 'permissionDate must be a valid date'],
+        [
+          'an invalid time',
+          { endTime: '25:00' },
+          'endTime must be a time in the format HH:MM',
+        ],
+        [
+          'an invalid date',
+          { permissionDate: '2026-13-01' },
+          'permissionDate must be a valid date',
+        ],
       ])('answers 400 for %s', async (_, changes, message) => {
-        await expect400(PATHS.permission, { ...PERMISSION, ...changes }, message);
+        await expect400(
+          PATHS.permission,
+          { ...PERMISSION, ...changes },
+          message,
+        );
       });
     });
   });
@@ -334,31 +442,39 @@ describe('Requests: submit and list own requests (e2e)', () => {
     it("returns the caller's requests of all three types, newest first", async () => {
       const leave = await post(PATHS.leave, employee, LEAVE).expect(201);
       const loan = await post(PATHS.loan, employee, LOAN).expect(201);
-      const permission = await post(PATHS.permission, employee, PERMISSION).expect(201);
+      const permission = await post(
+        PATHS.permission,
+        employee,
+        PERMISSION,
+      ).expect(201);
 
       const res = await mine(employee);
+      const items = bodyOf<MineEntry[]>(res);
 
       expect(res.status).toBe(200);
-      expect(res.body.map((item: { type: string; requestId: number }) => [item.type, item.requestId])).toEqual([
-        ['permission', permission.body.requestId],
-        ['loan', loan.body.requestId],
-        ['leave', leave.body.requestId],
+      expect(items.map((item) => [item.type, item.requestId])).toEqual([
+        ['permission', bodyOf<RequestItem>(permission).requestId],
+        ['loan', bodyOf<RequestItem>(loan).requestId],
+        ['leave', bodyOf<RequestItem>(leave).requestId],
       ]);
-      expect(res.body[0]).toEqual(permission.body);
-      expect(res.body[1]).toEqual(loan.body);
-      expect(res.body[2]).toEqual(leave.body);
-      for (const item of res.body) {
+      expect(items[0]).toEqual(permission.body);
+      expect(items[1]).toEqual(loan.body);
+      expect(items[2]).toEqual(leave.body);
+      for (const item of items) {
         expect(item.requestStatus).toBe('Pending');
         expect(item.createdAt).toEqual(expect.any(String));
       }
-      const times = res.body.map((item: { createdAt: string }) => Date.parse(item.createdAt));
+      const times = items.map((item) => Date.parse(item.createdAt));
       expect([...times].sort((a, b) => b - a)).toEqual(times);
     });
 
     it("never returns another user's requests", async () => {
       await post(PATHS.leave, employee, LEAVE).expect(201);
       await post(PATHS.loan, employee, LOAN).expect(201);
-      const managerLoan = await post(PATHS.loan, manager, { ...LOAN, loanAmount: 200 }).expect(201);
+      const managerLoan = await post(PATHS.loan, manager, {
+        ...LOAN,
+        loanAmount: 200,
+      }).expect(201);
 
       const managerList = await mine(manager);
       const adminList = await mine(admin);
@@ -368,7 +484,9 @@ describe('Requests: submit and list own requests (e2e)', () => {
       expect(managerList.body).toEqual([managerLoan.body]);
       expect(adminList.body).toEqual([]);
       expect(employeeList.body).toHaveLength(2);
-      expect(employeeList.body.map((item: { type: string }) => item.type)).toEqual(['loan', 'leave']);
+      expect(
+        bodyOf<MineEntry[]>(employeeList).map((item) => item.type),
+      ).toEqual(['loan', 'leave']);
     });
   });
 
@@ -387,7 +505,7 @@ describe('Requests: submit and list own requests (e2e)', () => {
       const res = await mine(session);
       expect(res.status).toBe(200);
       expect(res.body).toHaveLength(3);
-      const [rows] = await dataSource.query(
+      const [rows] = await dataSource.query<Record<string, string>[]>(
         `SELECT
            (SELECT COUNT(*) FROM leave_requests WHERE user_id = ?) AS leaves,
            (SELECT COUNT(*) FROM loan_requests WHERE user_id = ?) AS loans,

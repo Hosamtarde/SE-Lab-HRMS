@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { Navigate } from 'react-router-dom';
 import { ForbiddenPage } from '../pages/ForbiddenPage';
-import { useAuth, type Role } from './AuthContext';
+import type { Role } from './AuthContext';
+import { useAuth } from './useAuth';
 import { hasRequiredRole } from './roleHierarchy';
 
 interface ProtectedRouteProps {

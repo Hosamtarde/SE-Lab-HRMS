@@ -1,8 +1,11 @@
 import { INestApplication } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import request from 'supertest';
+import { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
+import { LoginResponse } from '../src/auth/auth.types';
 import { Role } from '../src/common/enums/role.enum';
+import { EmployeeResponse } from '../src/employees/employees.service';
 import { Department } from '../src/employees/entities/department.entity';
 import { EmployeeProfile } from '../src/employees/entities/employee-profile.entity';
 import { User } from '../src/employees/entities/user.entity';
@@ -13,11 +16,12 @@ import {
   TEST_EMPLOYEE,
   TEST_MANAGER,
 } from './utils/auth-test-app';
+import { bodyOf, messageOf } from './utils/response-body';
 
 const UNKNOWN_ID = 999999;
 
 describe('Employees (e2e)', () => {
-  let app: INestApplication;
+  let app: INestApplication<App>;
   let dataSource: DataSource;
   let validBody: Record<string, unknown>;
   const tokens = {} as Record<Role, string>;
@@ -34,8 +38,8 @@ describe('Employees (e2e)', () => {
     ] as const;
     for (const [role, credentials] of accounts) {
       const res = await login(credentials).expect(200);
-      tokens[role] = res.body.token;
-      userIds[role] = res.body.user.userId;
+      tokens[role] = bodyOf<LoginResponse>(res).token;
+      userIds[role] = bodyOf<LoginResponse>(res).user.userId;
     }
 
     const finance = await dataSource.manager.findOneByOrFail(Department, {
@@ -86,11 +90,11 @@ describe('Employees (e2e)', () => {
       const { password, ...publicData } = validBody;
       expect(res.body).toEqual({
         ...publicData,
-        userId: expect.any(Number),
+        userId: expect.any(Number) as number,
         status: true,
       });
 
-      const { userId } = res.body;
+      const { userId } = bodyOf<EmployeeResponse>(res);
       const user = await dataSource.manager.findOneByOrFail(User, { userId });
       expect(user.status).toBe(true);
       expect(await bcrypt.compare(String(password), user.password)).toBe(true);
@@ -110,7 +114,7 @@ describe('Employees (e2e)', () => {
         password: 'Secret@123',
       });
       expect(loginRes.status).toBe(200);
-      expect(loginRes.body.user.userId).toBe(userId);
+      expect(bodyOf<LoginResponse>(loginRes).user.userId).toBe(userId);
     });
 
     it('answers 409 for a duplicate email', async () => {
@@ -119,9 +123,7 @@ describe('Employees (e2e)', () => {
         tokens[Role.HRAdmin],
       );
       expect(res.status).toBe(409);
-      expect(res.body.message).toBe(
-        'An employee with this email already exists',
-      );
+      expect(messageOf(res)).toBe('An employee with this email already exists');
     });
 
     it('answers 401 without a token', async () => {
@@ -171,7 +173,7 @@ describe('Employees (e2e)', () => {
         tokens[Role.HRAdmin],
       );
       expect(res.status).toBe(400);
-      expect(res.body.message).toBe('The selected department does not exist');
+      expect(messageOf(res)).toBe('The selected department does not exist');
       expect(await userExists(email)).toBe(false);
     });
 
@@ -196,7 +198,7 @@ describe('Employees (e2e)', () => {
           tokens[Role.HRAdmin],
         );
         expect(res.status).toBe(400);
-        expect(res.body.message).toBe(
+        expect(messageOf(res)).toBe(
           'The selected manager must be an active Manager or HR Admin',
         );
       }
@@ -235,7 +237,7 @@ describe('Employees (e2e)', () => {
       expect(res.body).toEqual(
         ['Finance', 'Human Resources', 'Information Technology', 'Sales'].map(
           (departmentName) => ({
-            departmentId: expect.any(Number),
+            departmentId: expect.any(Number) as number,
             departmentName,
           }),
         ),

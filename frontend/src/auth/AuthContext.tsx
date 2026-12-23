@@ -1,13 +1,6 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { TOKEN_KEY, UNAUTHORIZED_EVENT } from '../api/client';
+import { AuthContext } from './useAuth';
 
 const USER_KEY = 'user';
 
@@ -26,15 +19,6 @@ interface Session {
   user: AuthUser;
 }
 
-interface AuthContextValue {
-  token: string | null;
-  user: AuthUser | null;
-  isAuthenticated: boolean;
-  login: (token: string, user: AuthUser) => void;
-  logout: () => void;
-}
-
-const AuthContext = createContext<AuthContextValue | null>(null);
 
 function readStoredSession(): Session | null {
   const token = localStorage.getItem(TOKEN_KEY);
@@ -84,10 +68,3 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
-export function useAuth(): AuthContextValue {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used inside AuthProvider');
-  }
-  return context;
-}

@@ -1,18 +1,22 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
 import { Clock, LocalMoment } from '../src/attendance/clock';
+import { LoginResponse } from '../src/auth/auth.types';
 import { Role } from '../src/common/enums/role.enum';
 import { Department } from '../src/employees/entities/department.entity';
 import { LeaveRequest } from '../src/requests/entities/leave-request.entity';
 import { LoanRequest } from '../src/requests/entities/loan-request.entity';
 import { PermissionRequest } from '../src/requests/entities/permission-request.entity';
+import { RequestItem } from '../src/requests/requests.types';
 import {
   createAuthTestApp,
   TEST_ADMIN,
   TEST_EMPLOYEE,
   TEST_MANAGER,
 } from './utils/auth-test-app';
+import { bodyOf, messageOf } from './utils/response-body';
 
 const TODAY = '2026-03-10';
 const PENDING_PATH = '/api/requests/pending';
@@ -57,8 +61,15 @@ interface PendingEntry {
   employeeName: string;
 }
 
+// The stored columns of a request, read without the entity.
+interface StoredRow {
+  user_id: number;
+  request_status: string;
+  approved_by: number | null;
+}
+
 describe('Requests: approve and reject (e2e)', () => {
-  let app: INestApplication;
+  let app: INestApplication<App>;
   let dataSource: DataSource;
   let now: LocalMoment;
   // The seeded accounts: the employee is in the team of the seeded manager,
@@ -75,7 +86,10 @@ describe('Requests: approve and reject (e2e)', () => {
       .post('/api/auth/login')
       .send({ email, password })
       .expect(200);
-    return { token: res.body.token, userId: res.body.user.userId };
+    return {
+      token: bodyOf<LoginResponse>(res).token,
+      userId: bodyOf<LoginResponse>(res).user.userId,
+    };
   }
 
   async function createAccount(
@@ -103,13 +117,16 @@ describe('Requests: approve and reject (e2e)', () => {
     return login(email, PASSWORD);
   }
 
-  const submit = async (session: Session, type: RequestType): Promise<number> => {
+  const submit = async (
+    session: Session,
+    type: RequestType,
+  ): Promise<number> => {
     const res = await request(app.getHttpServer())
       .post(`/api/requests/${type}`)
       .set('Authorization', `Bearer ${session.token}`)
       .send(BODIES[type])
       .expect(201);
-    return res.body.requestId;
+    return bodyOf<RequestItem>(res).requestId;
   };
 
   const pending = (session?: Session) => {
@@ -131,7 +148,7 @@ describe('Requests: approve and reject (e2e)', () => {
 
   async function storedRow(type: RequestType, id: number) {
     const { table, idColumn } = TABLES[type];
-    const [row] = await dataSource.query(
+    const [row] = await dataSource.query<StoredRow[]>(
       `SELECT user_id, request_status, approved_by FROM ${table} WHERE ${idColumn} = ?`,
       [id],
     );
@@ -212,7 +229,7 @@ describe('Requests: approve and reject (e2e)', () => {
       expect(res.body).toEqual([]);
     });
 
-    it("shows a Manager only the Pending requests of his or her team", async () => {
+    it('shows a Manager only the Pending requests of his or her team', async () => {
       const teamLeave = await submit(employee, 'leave');
       const teamLoan = await submit(employee, 'loan');
       await submit(lina, 'loan');
@@ -221,7 +238,10 @@ describe('Requests: approve and reject (e2e)', () => {
       const res = await pending(manager);
 
       expect(res.status).toBe(200);
-      expect(keys(res.body)).toEqual([`loan ${teamLoan}`, `leave ${teamLeave}`]);
+      expect(keys(bodyOf<PendingEntry[]>(res))).toEqual([
+        `loan ${teamLoan}`,
+        `leave ${teamLeave}`,
+      ]);
       for (const entry of res.body as PendingEntry[]) {
         expect(entry.employeeId).toBe(employee.userId);
         expect(entry.employeeName).toBe('Team Employee');
@@ -234,8 +254,8 @@ describe('Requests: approve and reject (e2e)', () => {
 
       const res = await pending(omar);
 
-      expect(keys(res.body)).toEqual([`loan ${linaLoan}`]);
-      expect(res.body[0].employeeName).toBe('Lina Khalil');
+      expect(keys(bodyOf<PendingEntry[]>(res))).toEqual([`loan ${linaLoan}`]);
+      expect(bodyOf<PendingEntry[]>(res)[0].employeeName).toBe('Lina Khalil');
     });
 
     it('shows the HR Admin the requests of every employee except his or her own', async () => {
@@ -247,8 +267,12 @@ describe('Requests: approve and reject (e2e)', () => {
       const res = await pending(admin);
 
       expect(res.status).toBe(200);
-      expect(keys(res.body).sort()).toEqual(
-        [`leave ${employeeLeave}`, `loan ${linaLoan}`, `permission ${managerPermission}`].sort(),
+      expect(keys(bodyOf<PendingEntry[]>(res)).sort()).toEqual(
+        [
+          `leave ${employeeLeave}`,
+          `loan ${linaLoan}`,
+          `permission ${managerPermission}`,
+        ].sort(),
       );
     });
 
@@ -265,7 +289,7 @@ describe('Requests: approve and reject (e2e)', () => {
           id: permissionId,
           employeeId: employee.userId,
           employeeName: 'Team Employee',
-          createdAt: expect.any(String),
+          createdAt: expect.any(String) as string,
           details: {
             permissionDate: TODAY,
             startTime: '10:00:00',
@@ -278,7 +302,7 @@ describe('Requests: approve and reject (e2e)', () => {
           id: loanId,
           employeeId: employee.userId,
           employeeName: 'Team Employee',
-          createdAt: expect.any(String),
+          createdAt: expect.any(String) as string,
           details: { loanAmount: 1500.5, reason: 'Car repair' },
         },
         {
@@ -286,7 +310,7 @@ describe('Requests: approve and reject (e2e)', () => {
           id: leaveId,
           employeeId: employee.userId,
           employeeName: 'Team Employee',
-          createdAt: expect.any(String),
+          createdAt: expect.any(String) as string,
           details: {
             leaveType: 'Annual',
             startDate: '2026-03-15',
@@ -306,7 +330,7 @@ describe('Requests: approve and reject (e2e)', () => {
 
       const res = await pending(manager);
 
-      expect(keys(res.body)).toEqual([`permission ${open}`]);
+      expect(keys(bodyOf<PendingEntry[]>(res))).toEqual([`permission ${open}`]);
     });
   });
 
@@ -365,19 +389,22 @@ describe('Requests: approve and reject (e2e)', () => {
       ['approve', 'reject'],
       ['approve', 'approve'],
       ['reject', 'approve'],
-    ] as const)('answers 409 to %s then %s, and keeps the first decision', async (first, second) => {
-      const id = await submit(employee, type);
-      await decide(manager, type, id, first).expect(200);
+    ] as const)(
+      'answers 409 to %s then %s, and keeps the first decision',
+      async (first, second) => {
+        const id = await submit(employee, type);
+        await decide(manager, type, id, first).expect(200);
 
-      const res = await decide(admin, type, id, second);
+        const res = await decide(admin, type, id, second);
 
-      expect(res.status).toBe(409);
-      expect(res.body.message).toBe('This request has already been processed');
-      expect(await storedRow(type, id)).toMatchObject({
-        request_status: first === 'approve' ? 'Approved' : 'Rejected',
-        approved_by: manager.userId,
-      });
-    });
+        expect(res.status).toBe(409);
+        expect(messageOf(res)).toBe('This request has already been processed');
+        expect(await storedRow(type, id)).toMatchObject({
+          request_status: first === 'approve' ? 'Approved' : 'Rejected',
+          approved_by: manager.userId,
+        });
+      },
+    );
 
     it("answers 404 to a Manager for another team's request and changes nothing", async () => {
       const id = await submit(lina, type);
@@ -404,17 +431,24 @@ describe('Requests: approve and reject (e2e)', () => {
       const res = await decide(admin, type, id, 'approve');
 
       expect(res.status).toBe(403);
-      expect(await storedRow(type, id)).toMatchObject({ request_status: 'Pending' });
+      expect(await storedRow(type, id)).toMatchObject({
+        request_status: 'Pending',
+      });
     });
   });
 
   describe('invalid parameters', () => {
-    it.each(['approve', 'reject'] as const)('answers 400 to %s with an unknown type', async (action) => {
-      const res = await decide(manager, 'vacation', 1, action);
+    it.each(['approve', 'reject'] as const)(
+      'answers 400 to %s with an unknown type',
+      async (action) => {
+        const res = await decide(manager, 'vacation', 1, action);
 
-      expect(res.status).toBe(400);
-      expect(res.body.message).toBe('type must be one of: leave, loan, permission');
-    });
+        expect(res.status).toBe(400);
+        expect(messageOf(res)).toBe(
+          'type must be one of: leave, loan, permission',
+        );
+      },
+    );
 
     it.each(['abc', '1.5'])('answers 400 for the id %s', async (id) => {
       const res = await decide(manager, 'leave', id, 'approve');
@@ -434,7 +468,11 @@ describe('Requests: approve and reject (e2e)', () => {
         .expect(200);
 
       expect(res.body).toEqual([
-        expect.objectContaining({ type: 'loan', requestId: id, requestStatus: 'Rejected' }),
+        expect.objectContaining({
+          type: 'loan',
+          requestId: id,
+          requestStatus: 'Rejected',
+        }),
       ]);
     });
   });

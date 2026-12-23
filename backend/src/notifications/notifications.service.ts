@@ -48,8 +48,14 @@ export class NotificationsService {
 
   // Idempotent: a notification that is already read stays read. A
   // notification of another user answers 404, so its existence is not revealed.
-  async markRead(userId: number, notificationId: number): Promise<NotificationItem> {
-    const notification = await this.notifications.findOwn(notificationId, userId);
+  async markRead(
+    userId: number,
+    notificationId: number,
+  ): Promise<NotificationItem> {
+    const notification = await this.notifications.findOwn(
+      notificationId,
+      userId,
+    );
     if (!notification) {
       throw new NotFoundException(NOTIFICATION_NOT_FOUND);
     }

@@ -13,10 +13,7 @@ import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { Role } from '../common/enums/role.enum';
 import { AttendanceService } from './attendance.service';
-import {
-  AttendanceRecordResponse,
-  AttendanceToday,
-} from './attendance.types';
+import { AttendanceRecordResponse, AttendanceToday } from './attendance.types';
 
 // Every role records its own attendance. The routes read no body: the user
 // comes from the token, the time from the server, and the working hours are

@@ -24,10 +24,16 @@ function record(changes: Partial<AttendanceRecord> = {}): AttendanceRecord {
 // What TypeORM throws when MySQL rejects an insert on a unique index.
 function duplicateEntryError(): QueryFailedError {
   const driverError = Object.assign(
-    new Error("Duplicate entry '12-2026-03-10' for key 'IDX_ea65ccd7b401c87400170af2d8'"),
+    new Error(
+      "Duplicate entry '12-2026-03-10' for key 'IDX_ea65ccd7b401c87400170af2d8'",
+    ),
     { code: 'ER_DUP_ENTRY', errno: 1062 },
   );
-  return new QueryFailedError('INSERT INTO attendance_records', [], driverError);
+  return new QueryFailedError(
+    'INSERT INTO attendance_records',
+    [],
+    driverError,
+  );
 }
 
 describe('AttendanceService', () => {
@@ -92,16 +98,19 @@ describe('AttendanceService', () => {
     it.each([
       ['checked in', record()],
       ['checked out', record({ checkOutTime: '12:00:00' })],
-    ])('answers 409 when the user has already %s today', async (_, existing) => {
-      attendance.findOfDay.mockResolvedValue(existing);
+    ])(
+      'answers 409 when the user has already %s today',
+      async (_, existing) => {
+        attendance.findOfDay.mockResolvedValue(existing);
 
-      await expectError(
-        service.checkIn(USER_ID),
-        ConflictException,
-        'You have already checked in today',
-      );
-      expect(attendance.createCheckIn).not.toHaveBeenCalled();
-    });
+        await expectError(
+          service.checkIn(USER_ID),
+          ConflictException,
+          'You have already checked in today',
+        );
+        expect(attendance.createCheckIn).not.toHaveBeenCalled();
+      },
+    );
 
     it('answers 409 when the database rejects a duplicate record', async () => {
       attendance.createCheckIn.mockRejectedValue(duplicateEntryError());
@@ -117,7 +126,9 @@ describe('AttendanceService', () => {
       const failure = new QueryFailedError(
         'INSERT INTO attendance_records',
         [],
-        Object.assign(new Error('Lost connection'), { code: 'PROTOCOL_CONNECTION_LOST' }),
+        Object.assign(new Error('Lost connection'), {
+          code: 'PROTOCOL_CONNECTION_LOST',
+        }),
       );
       attendance.createCheckIn.mockRejectedValue(failure);
 
@@ -125,8 +136,10 @@ describe('AttendanceService', () => {
     });
 
     it('lets the same user check in again on the next day', async () => {
-      attendance.findOfDay.mockImplementation(async (_userId, date) =>
-        date === TODAY ? record({ checkOutTime: '16:00:00' }) : null,
+      attendance.findOfDay.mockImplementation((_userId, date) =>
+        Promise.resolve(
+          date === TODAY ? record({ checkOutTime: '16:00:00' }) : null,
+        ),
       );
       attendance.createCheckIn.mockResolvedValue(
         record({ attendanceId: 6, attendanceDate: '2026-03-11' }),

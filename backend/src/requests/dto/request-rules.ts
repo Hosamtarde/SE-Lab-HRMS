@@ -31,7 +31,10 @@ export const IsDay = (field: string) =>
     Matches(/^\d{4}-\d{2}-\d{2}$/, {
       message: `${field} must have the format YYYY-MM-DD`,
     }),
-    IsDateString({ strict: true }, { message: `${field} must be a valid date` }),
+    IsDateString(
+      { strict: true },
+      { message: `${field} must be a valid date` },
+    ),
   );
 
 // A TIME column, sent as HH:MM or HH:MM:SS.

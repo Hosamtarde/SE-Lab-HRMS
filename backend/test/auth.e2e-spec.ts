@@ -1,7 +1,9 @@
 import { INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import request from 'supertest';
+import { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
+import { LoginResponse } from '../src/auth/auth.types';
 import { Role } from '../src/common/enums/role.enum';
 import { User } from '../src/employees/entities/user.entity';
 import {
@@ -10,6 +12,7 @@ import {
   TEST_EMPLOYEE,
   TEST_MANAGER,
 } from './utils/auth-test-app';
+import { bodyOf } from './utils/response-body';
 
 const INVALID_LOGIN = {
   statusCode: 401,
@@ -18,7 +21,7 @@ const INVALID_LOGIN = {
 };
 
 describe('Authentication (e2e)', () => {
-  let app: INestApplication;
+  let app: INestApplication<App>;
 
   beforeAll(async () => {
     app = await createAuthTestApp();
@@ -50,23 +53,26 @@ describe('Authentication (e2e)', () => {
 
       expect(res.status).toBe(200);
       expect(res.body).toEqual({
-        token: expect.any(String),
+        token: expect.any(String) as string,
         user: {
-          userId: expect.any(Number),
+          userId: expect.any(Number) as number,
           firstName: 'System',
           lastName: 'Admin',
           email: TEST_ADMIN.email,
           role: Role.HRAdmin,
         },
       });
-      const payload = await new JwtService().verifyAsync(res.body.token, {
-        secret: process.env.JWT_SECRET,
-      });
+      const payload = await new JwtService().verifyAsync<object>(
+        bodyOf<LoginResponse>(res).token,
+        {
+          secret: process.env.JWT_SECRET,
+        },
+      );
       expect(payload).toEqual({
-        sub: res.body.user.userId,
+        sub: bodyOf<LoginResponse>(res).user.userId,
         role: Role.HRAdmin,
-        iat: expect.any(Number),
-        exp: expect.any(Number),
+        iat: expect.any(Number) as number,
+        exp: expect.any(Number) as number,
       });
     });
 
@@ -116,7 +122,7 @@ describe('Authentication (e2e)', () => {
     });
 
     it('answers 200 with the token from the login', async () => {
-      const { body } = await login(TEST_ADMIN);
+      const body = bodyOf<LoginResponse>(await login(TEST_ADMIN));
 
       const res = await getProtected(body.token);
       expect(res.status).toBe(200);
@@ -127,7 +133,7 @@ describe('Authentication (e2e)', () => {
     });
 
     it('rejects the token of a user who became inactive', async () => {
-      const { body } = await login(TEST_MANAGER);
+      const body = bodyOf<LoginResponse>(await login(TEST_MANAGER));
       expect((await getProtected(body.token)).status).toBe(200);
 
       await deactivate(TEST_MANAGER.email);

@@ -10,7 +10,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../auth/AuthContext';
+import { useAuth } from '../auth/useAuth';
 import { FOOTER_TEXT } from '../components/auth/AuthLayout';
 import { Logo } from '../components/auth/Logo';
 import { NameArt } from '../components/auth/NameArt';

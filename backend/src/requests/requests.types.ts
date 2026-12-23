@@ -40,9 +40,7 @@ export interface PermissionRequestItem extends RequestItemBase {
 
 // The answer of the three submit routes and one entry of GET /api/requests/mine.
 export type RequestItem =
-  | LeaveRequestItem
-  | LoanRequestItem
-  | PermissionRequestItem;
+  LeaveRequestItem | LoanRequestItem | PermissionRequestItem;
 
 // BR-11: the two outcomes of processing a Pending request.
 export type Decision = RequestStatus.Approved | RequestStatus.Rejected;
@@ -85,9 +83,7 @@ export interface PendingPermissionItem extends PendingRequestItemBase {
 
 // One entry of GET /api/requests/pending.
 export type PendingRequestItem =
-  | PendingLeaveItem
-  | PendingLoanItem
-  | PendingPermissionItem;
+  PendingLeaveItem | PendingLoanItem | PendingPermissionItem;
 
 // A request read before it is processed, with the manager of its employee
 // (employee_profiles.manager_id).

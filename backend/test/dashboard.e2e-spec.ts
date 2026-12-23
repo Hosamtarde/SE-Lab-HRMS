@@ -1,21 +1,31 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
 import { Clock, LocalMoment } from '../src/attendance/clock';
 import { AttendanceRecord } from '../src/attendance/entities/attendance-record.entity';
+import { LoginResponse } from '../src/auth/auth.types';
 import { RequestStatus } from '../src/common/enums/request-status.enum';
 import { Role } from '../src/common/enums/role.enum';
+import {
+  DashboardResponse,
+  EmployeeDashboard,
+  TeamDashboard,
+} from '../src/dashboard/dashboard.types';
+import { EmployeeResponse } from '../src/employees/employees.service';
 import { Department } from '../src/employees/entities/department.entity';
 import { Notification } from '../src/notifications/entities/notification.entity';
 import { LeaveRequest } from '../src/requests/entities/leave-request.entity';
 import { LoanRequest } from '../src/requests/entities/loan-request.entity';
 import { PermissionRequest } from '../src/requests/entities/permission-request.entity';
+import { RequestItem } from '../src/requests/requests.types';
 import {
   createAuthTestApp,
   TEST_ADMIN,
   TEST_EMPLOYEE,
   TEST_MANAGER,
 } from './utils/auth-test-app';
+import { bodyOf } from './utils/response-body';
 
 const YESTERDAY = '2026-03-09';
 const TODAY = '2026-03-10';
@@ -45,7 +55,7 @@ interface Session {
 }
 
 describe('Dashboard (e2e)', () => {
-  let app: INestApplication;
+  let app: INestApplication<App>;
   let dataSource: DataSource;
   let now: LocalMoment;
   // The seeded employee is in the team of the seeded manager, and the seeded
@@ -65,7 +75,10 @@ describe('Dashboard (e2e)', () => {
       .post('/api/auth/login')
       .send({ email, password })
       .expect(200);
-    return { token: res.body.token, userId: res.body.user.userId };
+    return {
+      token: bodyOf<LoginResponse>(res).token,
+      userId: bodyOf<LoginResponse>(res).user.userId,
+    };
   }
 
   async function createEmployee(
@@ -88,7 +101,7 @@ describe('Dashboard (e2e)', () => {
         managerId,
       })
       .expect(201);
-    return res.body.userId;
+    return bodyOf<EmployeeResponse>(res).userId;
   }
 
   const dashboard = (session?: Session) => {
@@ -96,7 +109,8 @@ describe('Dashboard (e2e)', () => {
     return session ? req.set('Authorization', `Bearer ${session.token}`) : req;
   };
 
-  const dashboardOf = async (session: Session) => (await dashboard(session).expect(200)).body;
+  const dashboardOf = async <T = DashboardResponse>(session: Session) =>
+    bodyOf<T>(await dashboard(session).expect(200));
 
   async function checkIn(session: Session, date: string, time: string) {
     now = { date, time };
@@ -114,13 +128,16 @@ describe('Dashboard (e2e)', () => {
       .expect(200);
   }
 
-  const submit = async (session: Session, type: RequestType): Promise<number> => {
+  const submit = async (
+    session: Session,
+    type: RequestType,
+  ): Promise<number> => {
     const res = await request(app.getHttpServer())
       .post(`/api/requests/${type}`)
       .set('Authorization', `Bearer ${session.token}`)
       .send(BODIES[type])
       .expect(201);
-    return res.body.requestId;
+    return bodyOf<RequestItem>(res).requestId;
   };
 
   const decide = (
@@ -231,7 +248,7 @@ describe('Dashboard (e2e)', () => {
 
   describe('Employee', () => {
     it('starts with no check-in and no requests', async () => {
-      expect(await dashboardOf(employee)).toEqual({
+      expect(await dashboardOf<EmployeeDashboard>(employee)).toEqual({
         role: Role.Employee,
         scope: 'self',
         attendance: {
@@ -247,7 +264,9 @@ describe('Dashboard (e2e)', () => {
     it('shows the own check-in, then the check-out with the hours', async () => {
       await checkIn(employee, TODAY, '08:00:00');
 
-      expect((await dashboardOf(employee)).attendance).toEqual({
+      expect(
+        (await dashboardOf<EmployeeDashboard>(employee)).attendance,
+      ).toEqual({
         status: 'CheckedIn',
         checkInTime: '08:00:00',
         checkOutTime: null,
@@ -256,7 +275,9 @@ describe('Dashboard (e2e)', () => {
 
       await checkOut(employee, TODAY, '15:32:00');
 
-      expect((await dashboardOf(employee)).attendance).toEqual({
+      expect(
+        (await dashboardOf<EmployeeDashboard>(employee)).attendance,
+      ).toEqual({
         status: 'CheckedOut',
         checkInTime: '08:00:00',
         checkOutTime: '15:32:00',
@@ -269,13 +290,20 @@ describe('Dashboard (e2e)', () => {
       await submit(employee, 'permission');
       await decide(manager, 'loan', await submit(employee, 'loan'), 'approve');
       await decide(manager, 'leave', await submit(employee, 'leave'), 'reject');
-      await decide(admin, 'permission', await submit(employee, 'permission'), 'reject');
+      await decide(
+        admin,
+        'permission',
+        await submit(employee, 'permission'),
+        'reject',
+      );
 
-      expect((await dashboardOf(employee)).requests).toEqual({
-        pending: 2,
-        approved: 1,
-        rejected: 2,
-      });
+      expect((await dashboardOf<EmployeeDashboard>(employee)).requests).toEqual(
+        {
+          pending: 2,
+          approved: 1,
+          rejected: 2,
+        },
+      );
     });
 
     it('is not changed by the attendance and requests of other employees', async () => {
@@ -286,11 +314,16 @@ describe('Dashboard (e2e)', () => {
       now = { date: TODAY, time: '13:00:00' };
       await submit(omar, 'leave');
       await decide(manager, 'loan', await submit(omar, 'loan'), 'approve');
-      await decide(admin, 'permission', await submit(lina, 'permission'), 'reject');
+      await decide(
+        admin,
+        'permission',
+        await submit(lina, 'permission'),
+        'reject',
+      );
       await submit(manager, 'leave');
       await ramiRowsToday();
 
-      expect(await dashboardOf(employee)).toEqual({
+      expect(await dashboardOf<EmployeeDashboard>(employee)).toEqual({
         role: Role.Employee,
         scope: 'self',
         attendance: {
@@ -306,11 +339,16 @@ describe('Dashboard (e2e)', () => {
 
   describe('Manager', () => {
     it('starts with the team and nothing recorded', async () => {
-      expect(await dashboardOf(manager)).toEqual({
+      expect(await dashboardOf<TeamDashboard>(manager)).toEqual({
         role: Role.Manager,
         scope: 'team',
         // The seeded employee and Omar; not the manager, Lina or Rami.
-        attendance: { totalEmployees: 2, checkedIn: 0, checkedOut: 0, notCheckedIn: 2 },
+        attendance: {
+          totalEmployees: 2,
+          checkedIn: 0,
+          checkedOut: 0,
+          notCheckedIn: 2,
+        },
         requests: { pending: { total: 0, leave: 0, loan: 0, permission: 0 } },
       });
     });
@@ -318,10 +356,15 @@ describe('Dashboard (e2e)', () => {
     it('counts only the own active team, without the manager', async () => {
       await companyDay();
 
-      expect(await dashboardOf(manager)).toEqual({
+      expect(await dashboardOf<TeamDashboard>(manager)).toEqual({
         role: Role.Manager,
         scope: 'team',
-        attendance: { totalEmployees: 2, checkedIn: 1, checkedOut: 1, notCheckedIn: 0 },
+        attendance: {
+          totalEmployees: 2,
+          checkedIn: 1,
+          checkedOut: 1,
+          notCheckedIn: 0,
+        },
         // Not the approved and rejected loans of Omar, the leave of Lina, the
         // own leave or the requests of Rami.
         requests: { pending: { total: 3, leave: 1, loan: 1, permission: 1 } },
@@ -330,7 +373,9 @@ describe('Dashboard (e2e)', () => {
 
     it('counts a pending request as soon as it is submitted and stops when it is processed', async () => {
       const id = await submit(employee, 'leave');
-      expect((await dashboardOf(manager)).requests.pending).toEqual({
+      expect(
+        (await dashboardOf<TeamDashboard>(manager)).requests.pending,
+      ).toEqual({
         total: 1,
         leave: 1,
         loan: 0,
@@ -339,7 +384,9 @@ describe('Dashboard (e2e)', () => {
 
       await decide(manager, 'leave', id, 'approve');
 
-      expect((await dashboardOf(manager)).requests.pending.total).toBe(0);
+      expect(
+        (await dashboardOf<TeamDashboard>(manager)).requests.pending.total,
+      ).toBe(0);
     });
   });
 
@@ -347,21 +394,33 @@ describe('Dashboard (e2e)', () => {
     it('counts every active employee of the company', async () => {
       await companyDay();
 
-      expect(await dashboardOf(admin)).toEqual({
+      expect(await dashboardOf<TeamDashboard>(admin)).toEqual({
         role: Role.HRAdmin,
         scope: 'company',
         // The HR Admin, the manager, the employee, Omar and Lina; not Rami.
-        attendance: { totalEmployees: 5, checkedIn: 3, checkedOut: 1, notCheckedIn: 1 },
+        attendance: {
+          totalEmployees: 5,
+          checkedIn: 3,
+          checkedOut: 1,
+          notCheckedIn: 1,
+        },
         requests: { pending: { total: 5, leave: 3, loan: 1, permission: 1 } },
       });
     });
 
     it('does not count approved or rejected requests as pending', async () => {
       await decide(admin, 'leave', await submit(lina, 'leave'), 'approve');
-      await decide(admin, 'permission', await submit(lina, 'permission'), 'reject');
+      await decide(
+        admin,
+        'permission',
+        await submit(lina, 'permission'),
+        'reject',
+      );
       await decide(manager, 'loan', await submit(omar, 'loan'), 'approve');
 
-      expect((await dashboardOf(admin)).requests.pending).toEqual({
+      expect(
+        (await dashboardOf<TeamDashboard>(admin)).requests.pending,
+      ).toEqual({
         total: 0,
         leave: 0,
         loan: 0,
@@ -377,8 +436,10 @@ describe('Dashboard (e2e)', () => {
       await checkOut(omar, YESTERDAY, '16:00:00');
 
       now = { date: YESTERDAY, time: '23:59:59' };
-      expect((await dashboardOf(employee)).attendance.status).toBe('CheckedIn');
-      expect((await dashboardOf(manager)).attendance).toEqual({
+      expect(
+        (await dashboardOf<EmployeeDashboard>(employee)).attendance.status,
+      ).toBe('CheckedIn');
+      expect((await dashboardOf<TeamDashboard>(manager)).attendance).toEqual({
         totalEmployees: 2,
         checkedIn: 1,
         checkedOut: 1,
@@ -386,13 +447,15 @@ describe('Dashboard (e2e)', () => {
       });
 
       now = { date: TODAY, time: '00:00:05' };
-      expect((await dashboardOf(employee)).attendance).toEqual({
+      expect(
+        (await dashboardOf<EmployeeDashboard>(employee)).attendance,
+      ).toEqual({
         status: 'NotCheckedIn',
         checkInTime: null,
         checkOutTime: null,
         workingHours: null,
       });
-      expect((await dashboardOf(admin)).attendance).toEqual({
+      expect((await dashboardOf<TeamDashboard>(admin)).attendance).toEqual({
         totalEmployees: 5,
         checkedIn: 0,
         checkedOut: 0,
@@ -404,8 +467,12 @@ describe('Dashboard (e2e)', () => {
       await checkIn(employee, TODAY, '00:00:10');
 
       now = { date: TODAY, time: '00:00:20' };
-      expect((await dashboardOf(employee)).attendance.status).toBe('CheckedIn');
-      expect((await dashboardOf(manager)).attendance.checkedIn).toBe(1);
+      expect(
+        (await dashboardOf<EmployeeDashboard>(employee)).attendance.status,
+      ).toBe('CheckedIn');
+      expect(
+        (await dashboardOf<TeamDashboard>(manager)).attendance.checkedIn,
+      ).toBe(1);
     });
   });
 });

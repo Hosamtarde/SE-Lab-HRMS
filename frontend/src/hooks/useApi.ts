@@ -1,35 +1,34 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiRequest } from '../api/client';
 
-interface ApiState<T> {
+interface ApiAnswer<T> {
+  // The request the answer belongs to (see key below).
+  key: string;
   data: T | null;
-  loading: boolean;
   error: string | null;
 }
 
 export function useApi<T>(path: string) {
-  const [state, setState] = useState<ApiState<T>>({
-    data: null,
-    loading: true,
-    error: null,
-  });
+  const [answer, setAnswer] = useState<ApiAnswer<T> | null>(null);
   const [reloadCount, setReloadCount] = useState(0);
+  // Changes with the path and with every reload. Until the answer for the
+  // current key arrives the hook is loading and shows no older data.
+  const key = `${reloadCount}:${path}`;
 
   useEffect(() => {
     // Ignores a late response after the path changed or the page was closed.
     let ignore = false;
-    setState({ data: null, loading: true, error: null });
 
     apiRequest<T>(path).then(
       (data) => {
         if (!ignore) {
-          setState({ data, loading: false, error: null });
+          setAnswer({ key, data, error: null });
         }
       },
       (error: unknown) => {
         if (!ignore) {
           const message = error instanceof Error ? error.message : String(error);
-          setState({ data: null, loading: false, error: message });
+          setAnswer({ key, data: null, error: message });
         }
       },
     );
@@ -37,9 +36,15 @@ export function useApi<T>(path: string) {
     return () => {
       ignore = true;
     };
-  }, [path, reloadCount]);
+  }, [key, path]);
 
   const reload = useCallback(() => setReloadCount((count) => count + 1), []);
 
-  return { ...state, reload };
+  const current = answer?.key === key ? answer : null;
+  return {
+    data: current ? current.data : null,
+    loading: current === null,
+    error: current ? current.error : null,
+    reload,
+  };
 }

@@ -29,7 +29,11 @@ export function findPendingRequests<T extends ObjectLiteral>(
     .addOrderBy(`request.${idColumn}`, 'DESC');
   if (managerId !== null) {
     query
-      .innerJoin(EmployeeProfile, 'profile', 'profile.user_id = request.user_id')
+      .innerJoin(
+        EmployeeProfile,
+        'profile',
+        'profile.user_id = request.user_id',
+      )
       .andWhere('profile.manager_id = :managerId', { managerId });
   }
   return query.getMany();
@@ -70,7 +74,10 @@ export async function updateStatusIfPending<T extends ObjectLiteral>(
   const result = await requests
     .createQueryBuilder()
     .update()
-    .set({ requestStatus: status, approvedBy } as unknown as QueryDeepPartialEntity<T>)
+    .set({
+      requestStatus: status,
+      approvedBy,
+    } as unknown as QueryDeepPartialEntity<T>)
     .where(`${idColumn} = :id`, { id })
     .andWhere('request_status = :pending', { pending: RequestStatus.Pending })
     .execute();

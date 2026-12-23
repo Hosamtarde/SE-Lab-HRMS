@@ -1,4 +1,7 @@
-import { calculateWorkingHours, workingHoursTransformer } from './working-hours';
+import {
+  calculateWorkingHours,
+  workingHoursTransformer,
+} from './working-hours';
 
 describe('calculateWorkingHours', () => {
   it.each([
@@ -51,11 +54,16 @@ describe('calculateWorkingHours', () => {
     ['08:00:00', '08:00:00'],
     ['15:30:00', '08:00:00'],
     ['08:00:01', '08:00:00'],
-  ])('rejects a check-out at %s not after the check-in at %s', (checkIn, checkOut) => {
-    expect(() => calculateWorkingHours(checkIn, checkOut)).toThrow(
-      new RangeError('The check-out time must be later than the check-in time'),
-    );
-  });
+  ])(
+    'rejects a check-out at %s not after the check-in at %s',
+    (checkIn, checkOut) => {
+      expect(() => calculateWorkingHours(checkIn, checkOut)).toThrow(
+        new RangeError(
+          'The check-out time must be later than the check-in time',
+        ),
+      );
+    },
+  );
 
   it.each([
     ['8:00', '15:30:00'],

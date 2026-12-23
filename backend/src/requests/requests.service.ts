@@ -96,8 +96,9 @@ function newestFirst(a: RequestItem, b: RequestItem): number {
 }
 
 // The employee of a request, read with it by findPending.
-const employeeNameOf = (request: { user: { firstName: string; lastName: string } }) =>
-  `${request.user.firstName} ${request.user.lastName}`;
+const employeeNameOf = (request: {
+  user: { firstName: string; lastName: string };
+}) => `${request.user.firstName} ${request.user.lastName}`;
 
 function toPendingLeaveItem(request: LeaveRequest): PendingLeaveItem {
   return {
@@ -145,7 +146,10 @@ function toPendingPermissionItem(
 }
 
 // Newest first, with the same fixed order as newestFirst.
-function pendingNewestFirst(a: PendingRequestItem, b: PendingRequestItem): number {
+function pendingNewestFirst(
+  a: PendingRequestItem,
+  b: PendingRequestItem,
+): number {
   return (
     new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() ||
     a.type.localeCompare(b.type) ||
@@ -296,9 +300,21 @@ export class RequestsService {
   ): Promise<AppliedDecision> {
     switch (type) {
       case RequestType.Leave:
-        return this.applyDecision(this.leaveRequests, toLeaveItem, user, id, decision);
+        return this.applyDecision(
+          this.leaveRequests,
+          toLeaveItem,
+          user,
+          id,
+          decision,
+        );
       case RequestType.Loan:
-        return this.applyDecision(this.loanRequests, toLoanItem, user, id, decision);
+        return this.applyDecision(
+          this.loanRequests,
+          toLoanItem,
+          user,
+          id,
+          decision,
+        );
       case RequestType.Permission:
         return this.applyDecision(
           this.permissionRequests,

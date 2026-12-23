@@ -64,7 +64,9 @@ function loan(changes: Partial<LoanRequest> = {}): LoanRequest {
   } as LoanRequest;
 }
 
-function permission(changes: Partial<PermissionRequest> = {}): PermissionRequest {
+function permission(
+  changes: Partial<PermissionRequest> = {},
+): PermissionRequest {
   return {
     permissionId: 3,
     userId: USER_ID,
@@ -105,7 +107,11 @@ describe('RequestsService', () => {
     leaveRequests.findByUser.mockResolvedValue([]);
     loanRequests.findByUser.mockResolvedValue([]);
     permissionRequests.findByUser.mockResolvedValue([]);
-    for (const repository of [leaveRequests, loanRequests, permissionRequests]) {
+    for (const repository of [
+      leaveRequests,
+      loanRequests,
+      permissionRequests,
+    ]) {
       repository.findPending.mockResolvedValue([]);
       repository.updateStatusIfPending.mockResolvedValue(true);
     }
@@ -260,7 +266,10 @@ describe('RequestsService', () => {
 
     it('answers 400 when the date is before today', async () => {
       await expectBadRequest(
-        service.createPermission(USER_ID, { ...dto, permissionDate: '2026-03-09' }),
+        service.createPermission(USER_ID, {
+          ...dto,
+          permissionDate: '2026-03-09',
+        }),
         'The permission date cannot be in the past',
       );
       expect(permissionRequests.create).not.toHaveBeenCalled();
@@ -270,13 +279,16 @@ describe('RequestsService', () => {
       ['equal to', '10:00', '10:00'],
       ['later than', '13:00', '12:30'],
       ['equal to (with seconds)', '10:00', '10:00:00'],
-    ])('answers 400 when the start time is %s the end time', async (_, startTime, endTime) => {
-      await expectBadRequest(
-        service.createPermission(USER_ID, { ...dto, startTime, endTime }),
-        'The start time must be earlier than the end time',
-      );
-      expect(permissionRequests.create).not.toHaveBeenCalled();
-    });
+    ])(
+      'answers 400 when the start time is %s the end time',
+      async (_, startTime, endTime) => {
+        await expectBadRequest(
+          service.createPermission(USER_ID, { ...dto, startTime, endTime }),
+          'The start time must be earlier than the end time',
+        );
+        expect(permissionRequests.create).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe('findMine', () => {
@@ -307,14 +319,18 @@ describe('RequestsService', () => {
 
       const result = await service.findMine(USER_ID);
 
-      expect(result.map(({ type, requestId }) => `${type} ${requestId}`)).toEqual([
+      expect(
+        result.map(({ type, requestId }) => `${type} ${requestId}`),
+      ).toEqual([
         'permission 9',
         'leave 2',
         'loan 5',
         'permission 8',
         'leave 1',
       ]);
-      expect(result.every((item) => item.requestStatus === RequestStatus.Pending)).toBe(true);
+      expect(
+        result.every((item) => item.requestStatus === RequestStatus.Pending),
+      ).toBe(true);
     });
 
     it('maps each type with its own fields', async () => {
@@ -325,9 +341,17 @@ describe('RequestsService', () => {
       const result = await service.findMine(USER_ID);
 
       expect(result).toEqual([
-        expect.objectContaining({ type: 'permission', permissionDate: TODAY, startTime: '10:00:00' }),
+        expect.objectContaining({
+          type: 'permission',
+          permissionDate: TODAY,
+          startTime: '10:00:00',
+        }),
         expect.objectContaining({ type: 'loan', loanAmount: 1500.5 }),
-        expect.objectContaining({ type: 'leave', leaveType: 'Annual', endDate: '2026-03-17' }),
+        expect.objectContaining({
+          type: 'leave',
+          leaveType: 'Annual',
+          endDate: '2026-03-17',
+        }),
       ]);
     });
 
@@ -342,12 +366,9 @@ describe('RequestsService', () => {
 
       const result = await service.findMine(USER_ID);
 
-      expect(result.map(({ type, requestId }) => `${type} ${requestId}`)).toEqual([
-        'leave 41',
-        'loan 7',
-        'permission 4',
-        'permission 3',
-      ]);
+      expect(
+        result.map(({ type, requestId }) => `${type} ${requestId}`),
+      ).toEqual(['leave 41', 'loan 7', 'permission 4', 'permission 3']);
     });
   });
 
@@ -357,15 +378,26 @@ describe('RequestsService', () => {
     it("reads only the Manager's team and never the Manager's own requests", async () => {
       await service.listPending(MANAGER);
 
-      for (const repository of [leaveRequests, loanRequests, permissionRequests]) {
-        expect(repository.findPending).toHaveBeenCalledWith(MANAGER_ID, MANAGER_ID);
+      for (const repository of [
+        leaveRequests,
+        loanRequests,
+        permissionRequests,
+      ]) {
+        expect(repository.findPending).toHaveBeenCalledWith(
+          MANAGER_ID,
+          MANAGER_ID,
+        );
       }
     });
 
     it('reads the requests of every employee for the HR Admin', async () => {
       await service.listPending(ADMIN);
 
-      for (const repository of [leaveRequests, loanRequests, permissionRequests]) {
+      for (const repository of [
+        leaveRequests,
+        loanRequests,
+        permissionRequests,
+      ]) {
         expect(repository.findPending).toHaveBeenCalledWith(ADMIN_ID, null);
       }
     });
@@ -375,8 +407,12 @@ describe('RequestsService', () => {
     });
 
     it('merges the three types into one list, newest first, with the details of each type', async () => {
-      leaveRequests.findPending.mockResolvedValue([withOwner(leave({ createdAt: at('08:00:00') }))]);
-      loanRequests.findPending.mockResolvedValue([withOwner(loan({ createdAt: at('12:00:00') }))]);
+      leaveRequests.findPending.mockResolvedValue([
+        withOwner(leave({ createdAt: at('08:00:00') })),
+      ]);
+      loanRequests.findPending.mockResolvedValue([
+        withOwner(loan({ createdAt: at('12:00:00') })),
+      ]);
       permissionRequests.findPending.mockResolvedValue([
         withOwner(permission({ createdAt: at('10:00:00') })),
       ]);
@@ -424,8 +460,18 @@ describe('RequestsService', () => {
 
   describe('decide', () => {
     const cases = [
-      { type: RequestType.Leave, repository: leaveRequests, request: () => leave(), id: 41 },
-      { type: RequestType.Loan, repository: loanRequests, request: () => loan(), id: 7 },
+      {
+        type: RequestType.Leave,
+        repository: leaveRequests,
+        request: () => leave(),
+        id: 41,
+      },
+      {
+        type: RequestType.Loan,
+        repository: loanRequests,
+        request: () => loan(),
+        id: 7,
+      },
       {
         type: RequestType.Permission,
         repository: permissionRequests,
@@ -444,152 +490,187 @@ describe('RequestsService', () => {
       expect((error as Error).message).toBe(message);
     }
 
-    describe.each(cases)('a $type request', ({ type, repository, request, id }) => {
-      const review = (managerId: number | null, changes: object = {}) =>
-        repository.findForReview.mockResolvedValue({
-          request: { ...request(), ...changes },
-          managerId,
+    describe.each(cases)(
+      'a $type request',
+      ({ type, repository, request, id }) => {
+        const review = (managerId: number | null, changes: object = {}) =>
+          repository.findForReview.mockResolvedValue({
+            request: { ...request(), ...changes },
+            managerId,
+          });
+
+        it.each([
+          ['approves', RequestStatus.Approved],
+          ['rejects', RequestStatus.Rejected],
+        ] as const)(
+          '%s a Pending request of the team and records the approver',
+          async (_, decision) => {
+            review(MANAGER_ID);
+
+            const result = await service.decide(MANAGER, type, id, decision);
+
+            expect(repository.findForReview).toHaveBeenCalledWith(id);
+            expect(repository.updateStatusIfPending).toHaveBeenCalledWith(
+              id,
+              decision,
+              MANAGER_ID,
+            );
+            expect(result).toEqual(
+              expect.objectContaining({
+                requestId: id,
+                type,
+                requestStatus: decision,
+                approvedBy: MANAGER_ID,
+              }),
+            );
+          },
+        );
+
+        it('lets the HR Admin process a request of any team', async () => {
+          review(OTHER_MANAGER_ID);
+
+          const result = await service.decide(
+            ADMIN,
+            type,
+            id,
+            RequestStatus.Approved,
+          );
+
+          expect(repository.updateStatusIfPending).toHaveBeenCalledWith(
+            id,
+            RequestStatus.Approved,
+            ADMIN_ID,
+          );
+          expect(result).toEqual(
+            expect.objectContaining({
+              requestStatus: RequestStatus.Approved,
+              approvedBy: ADMIN_ID,
+            }),
+          );
         });
 
-      it.each([
-        ['approves', RequestStatus.Approved],
-        ['rejects', RequestStatus.Rejected],
-      ] as const)('%s a Pending request of the team and records the approver', async (_, decision) => {
-        review(MANAGER_ID);
-
-        const result = await service.decide(MANAGER, type, id, decision);
-
-        expect(repository.findForReview).toHaveBeenCalledWith(id);
-        expect(repository.updateStatusIfPending).toHaveBeenCalledWith(id, decision, MANAGER_ID);
-        expect(result).toEqual(
-          expect.objectContaining({
-            requestId: id,
-            type,
-            requestStatus: decision,
-            approvedBy: MANAGER_ID,
-          }),
-        );
-      });
-
-      it("lets the HR Admin process a request of any team", async () => {
-        review(OTHER_MANAGER_ID);
-
-        const result = await service.decide(ADMIN, type, id, RequestStatus.Approved);
-
-        expect(repository.updateStatusIfPending).toHaveBeenCalledWith(
-          id,
-          RequestStatus.Approved,
-          ADMIN_ID,
-        );
-        expect(result).toEqual(
-          expect.objectContaining({ requestStatus: RequestStatus.Approved, approvedBy: ADMIN_ID }),
-        );
-      });
-
-      it('answers 404 to a Manager for a request of another team', async () => {
-        review(OTHER_MANAGER_ID);
-
-        await expectError(
-          service.decide(MANAGER, type, id, RequestStatus.Approved),
-          NotFoundException,
-          'Request not found',
-        );
-        expect(repository.updateStatusIfPending).not.toHaveBeenCalled();
-        expect(events.emitAsync).not.toHaveBeenCalled();
-      });
-
-      it('answers 404 for an unknown id', async () => {
-        repository.findForReview.mockResolvedValue(null);
-
-        await expectError(
-          service.decide(ADMIN, type, 999, RequestStatus.Rejected),
-          NotFoundException,
-          'Request not found',
-        );
-        expect(repository.updateStatusIfPending).not.toHaveBeenCalled();
-        expect(events.emitAsync).not.toHaveBeenCalled();
-      });
-
-      it.each([
-        ['a Manager', MANAGER],
-        ['the HR Admin', ADMIN],
-      ])('answers 403 when %s processes his or her own request', async (_, user) => {
-        review(user.userId, { userId: user.userId });
-
-        await expectError(
-          service.decide(user, type, id, RequestStatus.Approved),
-          ForbiddenException,
-          'You cannot process your own request',
-        );
-        expect(repository.updateStatusIfPending).not.toHaveBeenCalled();
-        expect(events.emitAsync).not.toHaveBeenCalled();
-      });
-
-      it.each([RequestStatus.Approved, RequestStatus.Rejected])(
-        'answers 409 for a request that is already %s',
-        async (status) => {
-          review(MANAGER_ID, { requestStatus: status });
+        it('answers 404 to a Manager for a request of another team', async () => {
+          review(OTHER_MANAGER_ID);
 
           await expectError(
-            service.decide(MANAGER, type, id, RequestStatus.Rejected),
-            ConflictException,
-            'This request has already been processed',
+            service.decide(MANAGER, type, id, RequestStatus.Approved),
+            NotFoundException,
+            'Request not found',
           );
           expect(repository.updateStatusIfPending).not.toHaveBeenCalled();
           expect(events.emitAsync).not.toHaveBeenCalled();
-        },
-      );
+        });
 
-      it('answers 409 when the conditional update changes no row', async () => {
-        review(MANAGER_ID);
-        repository.updateStatusIfPending.mockResolvedValue(false);
+        it('answers 404 for an unknown id', async () => {
+          repository.findForReview.mockResolvedValue(null);
 
-        await expectError(
-          service.decide(MANAGER, type, id, RequestStatus.Approved),
-          ConflictException,
-          'This request has already been processed',
-        );
-        expect(events.emitAsync).not.toHaveBeenCalled();
-      });
+          await expectError(
+            service.decide(ADMIN, type, 999, RequestStatus.Rejected),
+            NotFoundException,
+            'Request not found',
+          );
+          expect(repository.updateStatusIfPending).not.toHaveBeenCalled();
+          expect(events.emitAsync).not.toHaveBeenCalled();
+        });
 
-      it.each([
-        ['approval', RequestStatus.Approved],
-        ['rejection', RequestStatus.Rejected],
-      ] as const)(
-        'publishes one request decided event after the %s is saved',
-        async (_, decision) => {
-          review(MANAGER_ID);
-          repository.updateStatusIfPending.mockImplementation(async () => {
+        it.each([
+          ['a Manager', MANAGER],
+          ['the HR Admin', ADMIN],
+        ])(
+          'answers 403 when %s processes his or her own request',
+          async (_, user) => {
+            review(user.userId, { userId: user.userId });
+
+            await expectError(
+              service.decide(user, type, id, RequestStatus.Approved),
+              ForbiddenException,
+              'You cannot process your own request',
+            );
+            expect(repository.updateStatusIfPending).not.toHaveBeenCalled();
             expect(events.emitAsync).not.toHaveBeenCalled();
-            return true;
-          });
+          },
+        );
 
-          await service.decide(MANAGER, type, id, decision);
+        it.each([RequestStatus.Approved, RequestStatus.Rejected])(
+          'answers 409 for a request that is already %s',
+          async (status) => {
+            review(MANAGER_ID, { requestStatus: status });
 
-          expect(events.emitAsync).toHaveBeenCalledTimes(1);
+            await expectError(
+              service.decide(MANAGER, type, id, RequestStatus.Rejected),
+              ConflictException,
+              'This request has already been processed',
+            );
+            expect(repository.updateStatusIfPending).not.toHaveBeenCalled();
+            expect(events.emitAsync).not.toHaveBeenCalled();
+          },
+        );
+
+        it('answers 409 when the conditional update changes no row', async () => {
+          review(MANAGER_ID);
+          repository.updateStatusIfPending.mockResolvedValue(false);
+
+          await expectError(
+            service.decide(MANAGER, type, id, RequestStatus.Approved),
+            ConflictException,
+            'This request has already been processed',
+          );
+          expect(events.emitAsync).not.toHaveBeenCalled();
+        });
+
+        it.each([
+          ['approval', RequestStatus.Approved],
+          ['rejection', RequestStatus.Rejected],
+        ] as const)(
+          'publishes one request decided event after the %s is saved',
+          async (_, decision) => {
+            review(MANAGER_ID);
+            repository.updateStatusIfPending.mockImplementation(() => {
+              expect(events.emitAsync).not.toHaveBeenCalled();
+              return Promise.resolve(true);
+            });
+
+            await service.decide(MANAGER, type, id, decision);
+
+            expect(events.emitAsync).toHaveBeenCalledTimes(1);
+            expect(events.emitAsync).toHaveBeenCalledWith(
+              REQUEST_DECIDED,
+              new RequestDecidedEvent(type, id, USER_ID, decision, MANAGER_ID),
+            );
+          },
+        );
+
+        it('names the HR Admin as the one who decided', async () => {
+          review(OTHER_MANAGER_ID);
+
+          await service.decide(ADMIN, type, id, RequestStatus.Rejected);
+
           expect(events.emitAsync).toHaveBeenCalledWith(
             REQUEST_DECIDED,
-            new RequestDecidedEvent(type, id, USER_ID, decision, MANAGER_ID),
+            new RequestDecidedEvent(
+              type,
+              id,
+              USER_ID,
+              RequestStatus.Rejected,
+              ADMIN_ID,
+            ),
           );
-        },
-      );
-
-      it('names the HR Admin as the one who decided', async () => {
-        review(OTHER_MANAGER_ID);
-
-        await service.decide(ADMIN, type, id, RequestStatus.Rejected);
-
-        expect(events.emitAsync).toHaveBeenCalledWith(
-          REQUEST_DECIDED,
-          new RequestDecidedEvent(type, id, USER_ID, RequestStatus.Rejected, ADMIN_ID),
-        );
-      });
-    });
+        });
+      },
+    );
 
     it('uses only the repository of the given type', async () => {
-      loanRequests.findForReview.mockResolvedValue({ request: loan(), managerId: MANAGER_ID });
+      loanRequests.findForReview.mockResolvedValue({
+        request: loan(),
+        managerId: MANAGER_ID,
+      });
 
-      await service.decide(MANAGER, RequestType.Loan, 7, RequestStatus.Approved);
+      await service.decide(
+        MANAGER,
+        RequestType.Loan,
+        7,
+        RequestStatus.Approved,
+      );
 
       expect(leaveRequests.findForReview).not.toHaveBeenCalled();
       expect(permissionRequests.findForReview).not.toHaveBeenCalled();

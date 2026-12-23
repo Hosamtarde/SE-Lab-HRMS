@@ -89,22 +89,28 @@ export function NotificationsPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
 
-  const load = useCallback(async () => {
+  const fetchNotifications = useCallback(
+    () =>
+      listNotifications()
+        .then(setNotifications)
+        .catch((error: unknown) => {
+          setNotifications(null);
+          setLoadError(errorText(error));
+        })
+        .finally(() => setLoading(false)),
+    [],
+  );
+
+  // A retry shows the loading state again; the first load starts in it.
+  const load = useCallback(() => {
     setLoading(true);
     setLoadError(null);
-    try {
-      setNotifications(await listNotifications());
-    } catch (error) {
-      setNotifications(null);
-      setLoadError(errorText(error));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    return fetchNotifications();
+  }, [fetchNotifications]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void fetchNotifications();
+  }, [fetchNotifications]);
 
   async function handleMarkRead(notification: NotificationItem) {
     if (busyId !== null) {

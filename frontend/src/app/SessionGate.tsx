@@ -1,4 +1,4 @@
-import { useAuth } from '../auth/AuthContext';
+import { useAuth } from '../auth/useAuth';
 import { Layout } from '../components/Layout';
 import { LandingPage } from '../pages/LandingPage';
 

@@ -59,7 +59,9 @@ export class DashboardService {
         checkInTime: record?.checkInTime ?? null,
         checkOutTime: record?.checkOutTime ?? null,
         // Calculated on check-out (BR-08), so null before it.
-        workingHours: record?.checkOutTime ? (record.workingHours ?? null) : null,
+        workingHours: record?.checkOutTime
+          ? (record.workingHours ?? null)
+          : null,
       },
       requests,
     };
@@ -82,7 +84,9 @@ export class DashboardService {
       attendance: {
         ...attendance,
         notCheckedIn:
-          attendance.totalEmployees - attendance.checkedIn - attendance.checkedOut,
+          attendance.totalEmployees -
+          attendance.checkedIn -
+          attendance.checkedOut,
       },
       requests: {
         pending: {

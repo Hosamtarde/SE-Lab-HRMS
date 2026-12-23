@@ -1,8 +1,11 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
+import { AttendanceRecordResponse } from '../src/attendance/attendance.types';
 import { toLocalMoment } from '../src/attendance/clock';
 import { AttendanceRecord } from '../src/attendance/entities/attendance-record.entity';
+import { LoginResponse } from '../src/auth/auth.types';
 import { Role } from '../src/common/enums/role.enum';
 import {
   createAuthTestApp,
@@ -10,6 +13,7 @@ import {
   TEST_EMPLOYEE,
   TEST_MANAGER,
 } from './utils/auth-test-app';
+import { bodyOf, messageOf } from './utils/response-body';
 
 const ROLES = [Role.Employee, Role.Manager, Role.HRAdmin];
 const PATHS = {
@@ -36,7 +40,7 @@ const nextSecond = () =>
   new Promise((resolve) => setTimeout(resolve, 1020 - (Date.now() % 1000)));
 
 describe('Attendance check-in and check-out (e2e)', () => {
-  let app: INestApplication;
+  let app: INestApplication<App>;
   let dataSource: DataSource;
   const tokens = {} as Record<Role, string>;
   const userIds = {} as Record<Role, number>;
@@ -69,8 +73,8 @@ describe('Attendance check-in and check-out (e2e)', () => {
         .post('/api/auth/login')
         .send(credentials)
         .expect(200);
-      tokens[role] = res.body.token;
-      userIds[role] = res.body.user.userId;
+      tokens[role] = bodyOf<LoginResponse>(res).token;
+      userIds[role] = bodyOf<LoginResponse>(res).user.userId;
     }
   }, 60000);
 
@@ -112,13 +116,14 @@ describe('Attendance check-in and check-out (e2e)', () => {
       const res = await send('post', PATHS.checkOut, tokens[role]);
 
       expect(res.status).toBe(400);
-      expect(res.body.message).toBe('You must check in before you check out');
+      expect(messageOf(res)).toBe('You must check in before you check out');
       expect(await findRows(userIds[role])).toHaveLength(0);
     });
 
     it("checks in for the token's user with the server's date and time", async () => {
       // Another user's id and made-up times in the body.
-      const otherUserId = userIds[role === Role.Employee ? Role.HRAdmin : Role.Employee];
+      const otherUserId =
+        userIds[role === Role.Employee ? Role.HRAdmin : Role.Employee];
       const before = serverNow();
       const res = await send('post', PATHS.checkIn, tokens[role]).send(
         FORGED_BODY(otherUserId),
@@ -127,14 +132,19 @@ describe('Attendance check-in and check-out (e2e)', () => {
 
       expect(res.status).toBe(201);
       expect(res.body).toEqual({
-        attendanceId: expect.any(Number),
+        attendanceId: expect.any(Number) as number,
         attendanceDate: before.date,
-        checkInTime: expect.stringMatching(TIME),
+        checkInTime: expect.stringMatching(TIME) as string,
         checkOutTime: null,
         workingHours: null,
       });
-      ({ attendanceId, checkInTime } = res.body);
-      expect(checkInTime >= before.time && checkInTime <= after.time).toBe(true);
+      ({ attendanceId, checkInTime } = bodyOf<{
+        attendanceId: number;
+        checkInTime: string;
+      }>(res));
+      expect(checkInTime >= before.time && checkInTime <= after.time).toBe(
+        true,
+      );
 
       const rows = await findRows(userIds[role]);
       expect(rows).toHaveLength(1);
@@ -179,22 +189,24 @@ describe('Attendance check-in and check-out (e2e)', () => {
         attendanceId,
         attendanceDate: before.date,
         checkInTime,
-        checkOutTime: expect.stringMatching(TIME),
-        workingHours: expect.any(Number),
+        checkOutTime: expect.stringMatching(TIME) as string,
+        workingHours: expect.any(Number) as number,
       });
-      const { checkOutTime } = res.body;
+      const { checkOutTime } = bodyOf<{ checkOutTime: string }>(res);
       expect(checkOutTime > checkInTime).toBe(true);
-      expect(checkOutTime >= before.time && checkOutTime <= after.time).toBe(true);
+      expect(checkOutTime >= before.time && checkOutTime <= after.time).toBe(
+        true,
+      );
 
       const rows = await findRows(userIds[role]);
       expect(rows).toHaveLength(1);
       // The forged workingHours of the body is ignored.
-      expect(res.body.workingHours).not.toBe(99);
+      expect(bodyOf<AttendanceRecordResponse>(res).workingHours).not.toBe(99);
       expect(rows[0]).toMatchObject({
         attendanceId,
         checkInTime,
         checkOutTime,
-        workingHours: res.body.workingHours,
+        workingHours: bodyOf<AttendanceRecordResponse>(res).workingHours,
       });
     });
 
@@ -202,8 +214,10 @@ describe('Attendance check-in and check-out (e2e)', () => {
       const res = await send('get', PATHS.today, tokens[role]);
 
       expect(res.status).toBe(200);
-      expect(res.body.attendanceId).toBe(attendanceId);
-      expect(res.body.checkOutTime).toMatch(TIME);
+      expect(bodyOf<AttendanceRecordResponse>(res).attendanceId).toBe(
+        attendanceId,
+      );
+      expect(bodyOf<AttendanceRecordResponse>(res).checkOutTime).toMatch(TIME);
     });
 
     it('cannot check out a second time', async () => {
@@ -213,7 +227,7 @@ describe('Attendance check-in and check-out (e2e)', () => {
       const res = await send('post', PATHS.checkOut, tokens[role]);
 
       expect(res.status).toBe(409);
-      expect(res.body.message).toBe('You have already checked out today');
+      expect(messageOf(res)).toBe('You have already checked out today');
       const rows = await findRows(userIds[role]);
       expect(rows).toHaveLength(1);
       expect(rows[0].checkOutTime).toBe(checkOutTime);
@@ -230,8 +244,14 @@ describe('Attendance check-in and check-out (e2e)', () => {
       const checkIn = await send('post', PATHS.checkIn, tokens[Role.Employee]);
       expect(checkIn.status).toBe(201);
 
-      const employeeToday = await send('get', PATHS.today, tokens[Role.Employee]);
-      expect(employeeToday.body.attendanceId).toBe(checkIn.body.attendanceId);
+      const employeeToday = await send(
+        'get',
+        PATHS.today,
+        tokens[Role.Employee],
+      );
+      expect(bodyOf<AttendanceRecordResponse>(employeeToday).attendanceId).toBe(
+        bodyOf<AttendanceRecordResponse>(checkIn).attendanceId,
+      );
 
       const managerToday = await send('get', PATHS.today, tokens[Role.Manager]);
       expect(managerToday.body).toEqual({
@@ -246,7 +266,7 @@ describe('Attendance check-in and check-out (e2e)', () => {
       const res = await send('post', PATHS.checkOut, tokens[Role.Manager]);
 
       expect(res.status).toBe(400);
-      expect(res.body.message).toBe('You must check in before you check out');
+      expect(messageOf(res)).toBe('You must check in before you check out');
       const [employeeRow] = await findRows(userIds[Role.Employee]);
       expect(employeeRow.checkOutTime).toBeNull();
     });

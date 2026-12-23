@@ -5,24 +5,24 @@ import { Roles } from './roles.decorator';
 import { RolesGuard } from './roles.guard';
 
 class OpenController {
-  anyRole() {}
+  anyRole(this: void) {}
 
   @Roles(Role.Employee)
-  employee() {}
+  employee(this: void) {}
 
   @Roles(Role.Manager)
-  manager() {}
+  manager(this: void) {}
 
   @Roles(Role.HRAdmin)
-  hrAdmin() {}
+  hrAdmin(this: void) {}
 }
 
 @Roles(Role.HRAdmin)
 class HrAdminController {
-  inherited() {}
+  inherited(this: void) {}
 
   @Roles(Role.Employee)
-  overridden() {}
+  overridden(this: void) {}
 }
 
 describe('RolesGuard', () => {

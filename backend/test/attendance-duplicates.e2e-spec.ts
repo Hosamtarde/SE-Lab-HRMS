@@ -1,13 +1,17 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import { App } from 'supertest/types';
 import { DataSource, QueryFailedError } from 'typeorm';
+import { AttendanceRecordResponse } from '../src/attendance/attendance.types';
 import { Clock, LocalMoment } from '../src/attendance/clock';
 import { AttendanceRecord } from '../src/attendance/entities/attendance-record.entity';
+import { LoginResponse } from '../src/auth/auth.types';
 import {
   createAuthTestApp,
   TEST_EMPLOYEE,
   TEST_MANAGER,
 } from './utils/auth-test-app';
+import { bodyOf, messageOf } from './utils/response-body';
 
 const PATHS = {
   checkIn: '/api/attendance/check-in',
@@ -19,7 +23,7 @@ const NEXT_DAY = '2026-03-11';
 const INDEX = 'IDX_ea65ccd7b401c87400170af2d8';
 
 describe('Attendance: one check-in and one check-out per day (e2e)', () => {
-  let app: INestApplication;
+  let app: INestApplication<App>;
   let dataSource: DataSource;
   // The server clock is fixed to this moment in every test.
   let now: LocalMoment;
@@ -27,14 +31,20 @@ describe('Attendance: one check-in and one check-out per day (e2e)', () => {
   const userIds = { employee: 0, manager: 0 };
 
   const send = (method: 'get' | 'post', path: string, token: string) =>
-    request(app.getHttpServer())[method](path).set('Authorization', `Bearer ${token}`);
+    request(app.getHttpServer())
+      [method](path)
+      .set('Authorization', `Bearer ${token}`);
 
   const findRows = (userId: number, attendanceDate = DAY) =>
-    dataSource.manager.find(AttendanceRecord, { where: { userId, attendanceDate } });
+    dataSource.manager.find(AttendanceRecord, {
+      where: { userId, attendanceDate },
+    });
 
   // The unique flag and columns of the (user_id, attendance_date) index.
   async function readIndex(): Promise<{ unique: boolean; columns: string }> {
-    const [row] = await dataSource.query(
+    const [row] = await dataSource.query<
+      { nonUnique: string | number; columns: string }[]
+    >(
       'SELECT MIN(NON_UNIQUE) AS nonUnique, GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) AS columns FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?',
       ['attendance_records', INDEX],
     );
@@ -54,8 +64,8 @@ describe('Attendance: one check-in and one check-out per day (e2e)', () => {
         .post('/api/auth/login')
         .send(credentials)
         .expect(200);
-      tokens[key] = res.body.token;
-      userIds[key] = res.body.user.userId;
+      tokens[key] = bodyOf<LoginResponse>(res).token;
+      userIds[key] = bodyOf<LoginResponse>(res).user.userId;
     }
   }, 60000);
 
@@ -77,11 +87,11 @@ describe('Attendance: one check-in and one check-out per day (e2e)', () => {
       const second = await send('post', PATHS.checkIn, tokens.employee);
 
       expect(second.status).toBe(409);
-      expect(second.body.message).toBe('You have already checked in today');
+      expect(messageOf(second)).toBe('You have already checked in today');
       const rows = await findRows(userIds.employee);
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({
-        attendanceId: first.body.attendanceId,
+        attendanceId: bodyOf<AttendanceRecordResponse>(first).attendanceId,
         checkInTime: '08:30:00',
       });
     });
@@ -95,7 +105,7 @@ describe('Attendance: one check-in and one check-out per day (e2e)', () => {
       const res = await send('post', PATHS.checkIn, tokens.employee);
 
       expect(res.status).toBe(409);
-      expect(res.body.message).toBe('You have already checked in today');
+      expect(messageOf(res)).toBe('You have already checked in today');
       expect(await findRows(userIds.employee)).toHaveLength(1);
     });
 
@@ -107,7 +117,9 @@ describe('Attendance: one check-in and one check-out per day (e2e)', () => {
 
       expect(answers.map((res) => res.status).sort()).toEqual([201, 409]);
       const conflict = answers.find((res) => res.status === 409);
-      expect(conflict?.body.message).toBe('You have already checked in today');
+      expect(conflict && messageOf(conflict)).toBe(
+        'You have already checked in today',
+      );
       expect(await findRows(userIds.employee)).toHaveLength(1);
     });
 
@@ -117,7 +129,7 @@ describe('Attendance: one check-in and one check-out per day (e2e)', () => {
       const res = await send('post', PATHS.checkIn, tokens.manager);
 
       expect(res.status).toBe(201);
-      expect(res.body.attendanceDate).toBe(DAY);
+      expect(bodyOf<AttendanceRecordResponse>(res).attendanceDate).toBe(DAY);
       expect(await findRows(userIds.employee)).toHaveLength(1);
       expect(await findRows(userIds.manager)).toHaveLength(1);
     });
@@ -140,7 +152,9 @@ describe('Attendance: one check-in and one check-out per day (e2e)', () => {
       expect(await findRows(userIds.employee, NEXT_DAY)).toHaveLength(1);
 
       const today = await send('get', PATHS.today, tokens.employee);
-      expect(today.body.attendanceId).toBe(res.body.attendanceId);
+      expect(bodyOf<AttendanceRecordResponse>(today).attendanceId).toBe(
+        bodyOf<AttendanceRecordResponse>(res).attendanceId,
+      );
     });
   });
 
@@ -154,7 +168,7 @@ describe('Attendance: one check-in and one check-out per day (e2e)', () => {
       const res = await send('post', PATHS.checkOut, tokens.employee);
 
       expect(res.status).toBe(409);
-      expect(res.body.message).toBe('You have already checked out today');
+      expect(messageOf(res)).toBe('You have already checked out today');
       const rows = await findRows(userIds.employee);
       expect(rows).toHaveLength(1);
       expect(rows[0].checkOutTime).toBe('16:00:00');
@@ -164,7 +178,7 @@ describe('Attendance: one check-in and one check-out per day (e2e)', () => {
       const res = await send('post', PATHS.checkOut, tokens.employee);
 
       expect(res.status).toBe(400);
-      expect(res.body.message).toBe('You must check in before you check out');
+      expect(messageOf(res)).toBe('You must check in before you check out');
       expect(await findRows(userIds.employee)).toHaveLength(0);
     });
 
@@ -174,7 +188,7 @@ describe('Attendance: one check-in and one check-out per day (e2e)', () => {
       const res = await send('post', PATHS.checkOut, tokens.employee);
 
       expect(res.status).toBe(400);
-      expect(res.body.message).toBe(
+      expect(messageOf(res)).toBe(
         'The check-out time must be later than the check-in time',
       );
       const [row] = await findRows(userIds.employee);
@@ -184,7 +198,11 @@ describe('Attendance: one check-in and one check-out per day (e2e)', () => {
 
   describe('database', () => {
     it('rejects a duplicate (user_id, attendance_date) insert', async () => {
-      const row = { userId: userIds.employee, attendanceDate: DAY, checkInTime: '08:00:00' };
+      const row = {
+        userId: userIds.employee,
+        attendanceDate: DAY,
+        checkInTime: '08:00:00',
+      };
       await dataSource.manager.insert(AttendanceRecord, row);
 
       const error = await dataSource.manager
@@ -192,7 +210,9 @@ describe('Attendance: one check-in and one check-out per day (e2e)', () => {
         .catch((caught: unknown) => caught);
 
       expect(error).toBeInstanceOf(QueryFailedError);
-      const { driverError } = error as QueryFailedError<Error & { code: string }>;
+      const { driverError } = error as QueryFailedError<
+        Error & { code: string }
+      >;
       expect(driverError.code).toBe('ER_DUP_ENTRY');
       expect(await findRows(userIds.employee)).toHaveLength(1);
     });

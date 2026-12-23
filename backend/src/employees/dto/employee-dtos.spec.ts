@@ -53,19 +53,24 @@ describe('CreateEmployeeDto', () => {
     ['an invalid email', { email: 'sara@' }, 'email'],
     ['a password under 8 characters', { password: 'Short1!' }, 'password'],
     ['an unknown role', { role: 'Boss' }, 'role'],
-    ['a hire date with a time', { hireDate: '2026-01-15T10:00:00' }, 'hireDate'],
+    [
+      'a hire date with a time',
+      { hireDate: '2026-01-15T10:00:00' },
+      'hireDate',
+    ],
     ['a hire date that does not exist', { hireDate: '2026-02-30' }, 'hireDate'],
     ['a department id of 0', { departmentId: 0 }, 'departmentId'],
     ['a manager id that is a text', { managerId: '5' }, 'managerId'],
   ])('rejects %s', async (_, changes, field) => {
-    expect((await check(CreateEmployeeDto, { ...EMPLOYEE, ...changes })).fields).toEqual([
-      field,
-    ]);
+    expect(
+      (await check(CreateEmployeeDto, { ...EMPLOYEE, ...changes })).fields,
+    ).toEqual([field]);
   });
 
   it('gives the hire date messages of the API', async () => {
     expect(
-      (await check(CreateEmployeeDto, { ...EMPLOYEE, hireDate: '15/01/2026' })).messages,
+      (await check(CreateEmployeeDto, { ...EMPLOYEE, hireDate: '15/01/2026' }))
+        .messages,
     ).toEqual(
       expect.arrayContaining(['hireDate must have the format YYYY-MM-DD']),
     );
@@ -78,7 +83,9 @@ describe('UpdateEmployeeDto', () => {
   });
 
   it('accepts only the fields that are sent', async () => {
-    expect((await check(UpdateEmployeeDto, { position: 'Lead' })).fields).toEqual([]);
+    expect(
+      (await check(UpdateEmployeeDto, { position: 'Lead' })).fields,
+    ).toEqual([]);
   });
 
   it.each<[string, object, string]>([
@@ -87,9 +94,12 @@ describe('UpdateEmployeeDto', () => {
     ['an email with only spaces', { email: '   ' }, 'email'],
     ['an unknown role', { role: 'Boss' }, 'role'],
     ['a position with only spaces', { position: '  ' }, 'position'],
-  ])('rejects %s, so a required column is never cleared', async (_, body, field) => {
-    expect((await check(UpdateEmployeeDto, body)).fields).toEqual([field]);
-  });
+  ])(
+    'rejects %s, so a required column is never cleared',
+    async (_, body, field) => {
+      expect((await check(UpdateEmployeeDto, body)).fields).toEqual([field]);
+    },
+  );
 
   it('strips fields that cannot be updated here', async () => {
     const { instance } = await check(UpdateEmployeeDto, {
@@ -100,24 +110,33 @@ describe('UpdateEmployeeDto', () => {
       managerId: 9,
     });
 
-    expect(Object.keys(instance).filter((key) => instance[key] !== undefined)).toEqual([
-      'position',
-    ]);
+    expect(
+      Object.keys(instance).filter((key) => instance[key] !== undefined),
+    ).toEqual(['position']);
   });
 });
 
 describe('AssignEmployeeDto', () => {
   it('accepts a department and a manager', async () => {
-    expect((await check(AssignEmployeeDto, { departmentId: 2, managerId: 5 })).fields).toEqual(
-      [],
-    );
+    expect(
+      (await check(AssignEmployeeDto, { departmentId: 2, managerId: 5 }))
+        .fields,
+    ).toEqual([]);
   });
 
   it.each<[string, object, string[]]>([
     ['an empty body', {}, ['departmentId', 'managerId']],
     ['no manager', { departmentId: 2 }, ['managerId']],
-    ['a negative department', { departmentId: -1, managerId: 5 }, ['departmentId']],
-    ['a decimal manager id', { departmentId: 2, managerId: 1.5 }, ['managerId']],
+    [
+      'a negative department',
+      { departmentId: -1, managerId: 5 },
+      ['departmentId'],
+    ],
+    [
+      'a decimal manager id',
+      { departmentId: 2, managerId: 1.5 },
+      ['managerId'],
+    ],
   ])('rejects %s (BR-05 needs both)', async (_, body, fields) => {
     expect((await check(AssignEmployeeDto, body)).fields).toEqual(fields);
   });

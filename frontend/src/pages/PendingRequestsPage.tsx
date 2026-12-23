@@ -172,22 +172,28 @@ export function PendingRequestsPage() {
   const [success, setSuccess] = useState<string | null>(null);
   const [busy, setBusy] = useState<Busy | null>(null);
 
-  const load = useCallback(async () => {
+  const fetchRequests = useCallback(
+    () =>
+      listPendingRequests()
+        .then(setRequests)
+        .catch((error: unknown) => {
+          setRequests(null);
+          setLoadError(errorText(error));
+        })
+        .finally(() => setLoading(false)),
+    [],
+  );
+
+  // A retry shows the loading state again; the first load starts in it.
+  const load = useCallback(() => {
     setLoading(true);
     setLoadError(null);
-    try {
-      setRequests(await listPendingRequests());
-    } catch (error) {
-      setRequests(null);
-      setLoadError(errorText(error));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    return fetchRequests();
+  }, [fetchRequests]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void fetchRequests();
+  }, [fetchRequests]);
 
   async function handleDecide(item: PendingRequestItem, decision: Decision) {
     const key = keyOf(item);

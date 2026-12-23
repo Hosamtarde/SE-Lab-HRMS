@@ -3,10 +3,7 @@ import {
   ConflictException,
   Injectable,
 } from '@nestjs/common';
-import {
-  AttendanceRecordResponse,
-  AttendanceToday,
-} from './attendance.types';
+import { AttendanceRecordResponse, AttendanceToday } from './attendance.types';
 import { Clock } from './clock';
 import { AttendanceRecord } from './entities/attendance-record.entity';
 import {

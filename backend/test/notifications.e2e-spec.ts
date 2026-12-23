@@ -1,19 +1,24 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
 import { Clock, LocalMoment } from '../src/attendance/clock';
+import { LoginResponse } from '../src/auth/auth.types';
 import { Role } from '../src/common/enums/role.enum';
 import { Department } from '../src/employees/entities/department.entity';
 import { Notification } from '../src/notifications/entities/notification.entity';
+import { NotificationItem } from '../src/notifications/notifications.types';
 import { LeaveRequest } from '../src/requests/entities/leave-request.entity';
 import { LoanRequest } from '../src/requests/entities/loan-request.entity';
 import { PermissionRequest } from '../src/requests/entities/permission-request.entity';
+import { RequestItem } from '../src/requests/requests.types';
 import {
   createAuthTestApp,
   TEST_ADMIN,
   TEST_EMPLOYEE,
   TEST_MANAGER,
 } from './utils/auth-test-app';
+import { bodyOf, messageOf } from './utils/response-body';
 
 const TODAY = '2026-03-10';
 const PASSWORD = 'Secret@123';
@@ -44,7 +49,10 @@ const TYPE_LABELS: Record<RequestType, string> = {
   permission: 'Permission',
 };
 
-const DONE: Record<Action, string> = { approve: 'approved', reject: 'rejected' };
+const DONE: Record<Action, string> = {
+  approve: 'approved',
+  reject: 'rejected',
+};
 
 interface Session {
   token: string;
@@ -61,7 +69,7 @@ interface NotificationEntry {
 }
 
 describe('Notifications (e2e)', () => {
-  let app: INestApplication;
+  let app: INestApplication<App>;
   let dataSource: DataSource;
   let now: LocalMoment;
   // The seeded employee is in the team of the seeded manager.
@@ -76,19 +84,30 @@ describe('Notifications (e2e)', () => {
       .post('/api/auth/login')
       .send({ email, password })
       .expect(200);
-    return { token: res.body.token, userId: res.body.user.userId };
+    return {
+      token: bodyOf<LoginResponse>(res).token,
+      userId: bodyOf<LoginResponse>(res).user.userId,
+    };
   }
 
-  const submit = async (session: Session, type: RequestType): Promise<number> => {
+  const submit = async (
+    session: Session,
+    type: RequestType,
+  ): Promise<number> => {
     const res = await request(app.getHttpServer())
       .post(`/api/requests/${type}`)
       .set('Authorization', `Bearer ${session.token}`)
       .send(BODIES[type])
       .expect(201);
-    return res.body.requestId;
+    return bodyOf<RequestItem>(res).requestId;
   };
 
-  const decide = (session: Session, type: RequestType, id: number, action: Action) =>
+  const decide = (
+    session: Session,
+    type: RequestType,
+    id: number,
+    action: Action,
+  ) =>
     request(app.getHttpServer())
       .patch(`/api/requests/${type}/${id}/${action}`)
       .set('Authorization', `Bearer ${session.token}`);
@@ -99,20 +118,29 @@ describe('Notifications (e2e)', () => {
   };
 
   const unreadCount = (session?: Session) => {
-    const req = request(app.getHttpServer()).get('/api/notifications/unread-count');
+    const req = request(app.getHttpServer()).get(
+      '/api/notifications/unread-count',
+    );
     return session ? req.set('Authorization', `Bearer ${session.token}`) : req;
   };
 
   const markRead = (session: Session | undefined, id: number | string) => {
-    const req = request(app.getHttpServer()).patch(`/api/notifications/${id}/read`);
+    const req = request(app.getHttpServer()).patch(
+      `/api/notifications/${id}/read`,
+    );
     return session ? req.set('Authorization', `Bearer ${session.token}`) : req;
   };
 
-  const notificationsOf = async (session: Session): Promise<NotificationEntry[]> =>
-    (await list(session).expect(200)).body;
+  const notificationsOf = async (
+    session: Session,
+  ): Promise<NotificationEntry[]> =>
+    bodyOf<NotificationEntry[]>(await list(session).expect(200));
 
   // Submits a request as the seeded employee and lets the seeded manager decide it.
-  async function decidedRequest(type: RequestType, action: Action): Promise<number> {
+  async function decidedRequest(
+    type: RequestType,
+    action: Action,
+  ): Promise<number> {
     const id = await submit(employee, type);
     await decide(manager, type, id, action).expect(200);
     return id;
@@ -187,10 +215,15 @@ describe('Notifications (e2e)', () => {
       ['Employee', () => employee],
       ['Manager', () => manager],
       ['HR Admin', () => admin],
-    ])('is open to the %s, with an empty list and a zero count at first', async (_, session) => {
-      expect((await list(session()).expect(200)).body).toEqual([]);
-      expect((await unreadCount(session()).expect(200)).body).toEqual({ count: 0 });
-    });
+    ])(
+      'is open to the %s, with an empty list and a zero count at first',
+      async (_, session) => {
+        expect((await list(session()).expect(200)).body).toEqual([]);
+        expect((await unreadCount(session()).expect(200)).body).toEqual({
+          count: 0,
+        });
+      },
+    );
   });
 
   describe('a processed request notifies its employee', () => {
@@ -209,12 +242,12 @@ describe('Notifications (e2e)', () => {
       const notifications = await notificationsOf(employee);
       expect(notifications).toHaveLength(1);
       expect(notifications[0]).toEqual({
-        notificationId: expect.any(Number),
+        notificationId: expect.any(Number) as number,
         title: `${TYPE_LABELS[type]} request ${DONE[action]}`,
         message: `Your ${type} request was ${DONE[action]}.`,
         notificationType: 'request',
         isRead: false,
-        createdAt: expect.any(String),
+        createdAt: expect.any(String) as string,
       });
       expect(await storedRows()).toEqual([
         {
@@ -240,8 +273,13 @@ describe('Notifications (e2e)', () => {
       await decidedRequest('leave', 'approve');
       await decidedRequest('loan', 'reject');
 
-      const titles = (await notificationsOf(employee)).map((entry) => entry.title);
-      expect(titles).toEqual(['Loan request rejected', 'Leave request approved']);
+      const titles = (await notificationsOf(employee)).map(
+        (entry) => entry.title,
+      );
+      expect(titles).toEqual([
+        'Loan request rejected',
+        'Leave request approved',
+      ]);
     });
 
     it('is not seen by any other user', async () => {
@@ -249,7 +287,9 @@ describe('Notifications (e2e)', () => {
 
       for (const other of [manager, admin, lina]) {
         expect(await notificationsOf(other)).toEqual([]);
-        expect((await unreadCount(other).expect(200)).body).toEqual({ count: 0 });
+        expect((await unreadCount(other).expect(200)).body).toEqual({
+          count: 0,
+        });
       }
     });
   });
@@ -261,7 +301,9 @@ describe('Notifications (e2e)', () => {
       await decide(manager, 'leave', id, 'reject').expect(409);
 
       expect(await storedRows()).toHaveLength(1);
-      expect((await notificationsOf(employee))[0].title).toBe('Leave request approved');
+      expect((await notificationsOf(employee))[0].title).toBe(
+        'Leave request approved',
+      );
     });
 
     it('creates no notification for a 404 or a 403', async () => {
@@ -278,13 +320,17 @@ describe('Notifications (e2e)', () => {
     it('marks an own notification as read and lowers the unread count', async () => {
       await decidedRequest('leave', 'approve');
       await decidedRequest('loan', 'approve');
-      expect((await unreadCount(employee).expect(200)).body).toEqual({ count: 2 });
+      expect((await unreadCount(employee).expect(200)).body).toEqual({
+        count: 2,
+      });
       const [newest] = await notificationsOf(employee);
 
       const res = await markRead(employee, newest.notificationId).expect(200);
 
       expect(res.body).toEqual({ ...newest, isRead: true });
-      expect((await unreadCount(employee).expect(200)).body).toEqual({ count: 1 });
+      expect((await unreadCount(employee).expect(200)).body).toEqual({
+        count: 1,
+      });
       const [first, second] = await notificationsOf(employee);
       expect(first.isRead).toBe(true);
       expect(second.isRead).toBe(false);
@@ -295,10 +341,14 @@ describe('Notifications (e2e)', () => {
       const [notification] = await notificationsOf(employee);
 
       await markRead(employee, notification.notificationId).expect(200);
-      const res = await markRead(employee, notification.notificationId).expect(200);
+      const res = await markRead(employee, notification.notificationId).expect(
+        200,
+      );
 
-      expect(res.body.isRead).toBe(true);
-      expect((await unreadCount(employee).expect(200)).body).toEqual({ count: 0 });
+      expect(bodyOf<NotificationItem>(res).isRead).toBe(true);
+      expect((await unreadCount(employee).expect(200)).body).toEqual({
+        count: 0,
+      });
     });
 
     it('answers 404 for a notification of another user and leaves it unread', async () => {
@@ -308,10 +358,12 @@ describe('Notifications (e2e)', () => {
       for (const other of [lina, manager, admin]) {
         const res = await markRead(other, notification.notificationId);
         expect(res.status).toBe(404);
-        expect(res.body.message).toBe('Notification not found');
+        expect(messageOf(res)).toBe('Notification not found');
       }
 
-      expect((await unreadCount(employee).expect(200)).body).toEqual({ count: 1 });
+      expect((await unreadCount(employee).expect(200)).body).toEqual({
+        count: 1,
+      });
     });
 
     it('answers 404 for an unknown id', async () => {
@@ -320,10 +372,13 @@ describe('Notifications (e2e)', () => {
       expect(res.status).toBe(404);
     });
 
-    it.each(['abc', '1.5'])('answers 400 for the invalid id "%s"', async (id) => {
-      const res = await markRead(employee, id);
+    it.each(['abc', '1.5'])(
+      'answers 400 for the invalid id "%s"',
+      async (id) => {
+        const res = await markRead(employee, id);
 
-      expect(res.status).toBe(400);
-    });
+        expect(res.status).toBe(400);
+      },
+    );
   });
 });
