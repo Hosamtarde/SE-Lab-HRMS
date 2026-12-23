@@ -1,0 +1,16 @@
+node_modules
+dist
+coverage
+.env
+.env.*
+*.log
+Dockerfile.prod
+.dockerignore
+.git
+.gitignore
+docs
+*.md
+.vscode
+.idea
+*.swp
+.DS_Store
