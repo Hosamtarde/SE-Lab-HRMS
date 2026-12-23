@@ -1,0 +1,73 @@
+# Production stack (production images), run locally to verify them:
+#   docker compose -f docker-compose.prod.yml up --build -d
+# Every secret and setting comes from .env (or --env-file <file>); see .env.example.
+# Names differ from docker-compose.yml so both stacks can exist side by side.
+
+name: hrms_prod
+
+services:
+  db:
+    image: mysql:8
+    container_name: db_HRMS_PROD
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      MYSQL_DATABASE: ${DB_NAME:?DB_NAME is required}
+      TZ: ${TZ:-Asia/Hebron}
+    volumes:
+      - hrms_prod_db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.prod
+    image: hrms-backend:prod
+    container_name: backend_HRMS_PROD
+    restart: unless-stopped
+    environment:
+      PORT: ${PORT:-3000}
+      TZ: ${TZ:-Asia/Hebron}
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_USER: ${DB_USER:?DB_USER is required}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      DB_NAME: ${DB_NAME:?DB_NAME is required}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
+      RUN_SEED: ${RUN_SEED:-false}
+      DB_WAIT_RETRIES: ${DB_WAIT_RETRIES:-30}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      SEED_MANAGER_EMAIL: ${SEED_MANAGER_EMAIL:-}
+      SEED_MANAGER_PASSWORD: ${SEED_MANAGER_PASSWORD:-}
+      SEED_EMPLOYEE_EMAIL: ${SEED_EMPLOYEE_EMAIL:-}
+      SEED_EMPLOYEE_PASSWORD: ${SEED_EMPLOYEE_PASSWORD:-}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+    image: hrms-frontend:prod
+    container_name: frontend_HRMS_PROD
+    restart: unless-stopped
+    environment:
+      PORT: 8080
+      BACKEND_URL: http://backend:${PORT:-3000}
+    ports:
+      - "${FRONTEND_HOST_PORT:-8080}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  hrms_prod_db_data:
+    name: hrms_prod_db_data
