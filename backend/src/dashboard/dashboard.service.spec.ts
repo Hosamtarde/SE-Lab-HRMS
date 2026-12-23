@@ -36,7 +36,11 @@ describe('DashboardService', () => {
       checkedIn: 0,
       checkedOut: 0,
     });
-    dashboard.countPending.mockResolvedValue({ leave: 0, loan: 0, permission: 0 });
+    dashboard.countPending.mockResolvedValue({
+      leave: 0,
+      loan: 0,
+      permission: 0,
+    });
 
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -64,7 +68,11 @@ describe('DashboardService', () => {
       [
         'a check-in and a check-out',
         AttendanceStatus.CheckedOut,
-        { checkInTime: '08:30:00', checkOutTime: '16:00:00', workingHours: 7.5 },
+        {
+          checkInTime: '08:30:00',
+          checkOutTime: '16:00:00',
+          workingHours: 7.5,
+        },
       ],
     ])('gives %s the status %s', (_, status, record) => {
       expect(attendanceStatusOf(record)).toBe(status);
@@ -136,7 +144,10 @@ describe('DashboardService', () => {
       await service.getDashboard(EMPLOYEE);
 
       expect(clock.now).toHaveBeenCalled();
-      expect(dashboard.findOwnAttendance).toHaveBeenCalledWith(12, '2026-03-11');
+      expect(dashboard.findOwnAttendance).toHaveBeenCalledWith(
+        12,
+        '2026-03-11',
+      );
     });
   });
 
@@ -150,7 +161,11 @@ describe('DashboardService', () => {
         checkedIn: 4,
         checkedOut: 3,
       });
-      dashboard.countPending.mockResolvedValue({ leave: 2, loan: 1, permission: 4 });
+      dashboard.countPending.mockResolvedValue({
+        leave: 2,
+        loan: 1,
+        permission: 4,
+      });
 
       expect(await service.getDashboard(user)).toEqual({
         role: user.role,
@@ -172,7 +187,10 @@ describe('DashboardService', () => {
 
       await service.getDashboard(user);
 
-      expect(dashboard.countAttendance).toHaveBeenCalledWith(managerId, '2026-03-11');
+      expect(dashboard.countAttendance).toHaveBeenCalledWith(
+        managerId,
+        '2026-03-11',
+      );
       expect(dashboard.countPending).toHaveBeenCalledWith(managerId);
     });
 

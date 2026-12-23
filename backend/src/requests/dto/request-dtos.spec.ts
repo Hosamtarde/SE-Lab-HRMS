@@ -55,7 +55,10 @@ describe('request DTOs', () => {
 
     it('accepts 500 characters', async () => {
       expect(
-        await messagesOf(CreateLoanRequestDto, { ...LOAN, reason: 'a'.repeat(500) }),
+        await messagesOf(CreateLoanRequestDto, {
+          ...LOAN,
+          reason: 'a'.repeat(500),
+        }),
       ).toEqual([]);
     });
   });
@@ -63,12 +66,30 @@ describe('request DTOs', () => {
   describe('CreateLeaveRequestDto', () => {
     it.each<[string, object, string]>([
       ['no leave type', { leaveType: '' }, 'leaveType is required'],
-      ['a leave type over 30 characters', { leaveType: 'a'.repeat(31) }, 'leaveType must be at most 30 characters'],
-      ['a start date with a time', { startDate: '2026-03-15T10:00' }, 'startDate must have the format YYYY-MM-DD'],
-      ['a day that does not exist', { endDate: '2026-02-30' }, 'endDate must be a valid date'],
-      ['no end date', { endDate: undefined }, 'endDate must have the format YYYY-MM-DD'],
+      [
+        'a leave type over 30 characters',
+        { leaveType: 'a'.repeat(31) },
+        'leaveType must be at most 30 characters',
+      ],
+      [
+        'a start date with a time',
+        { startDate: '2026-03-15T10:00' },
+        'startDate must have the format YYYY-MM-DD',
+      ],
+      [
+        'a day that does not exist',
+        { endDate: '2026-02-30' },
+        'endDate must be a valid date',
+      ],
+      [
+        'no end date',
+        { endDate: undefined },
+        'endDate must have the format YYYY-MM-DD',
+      ],
     ])('rejects %s', async (_, changes, message) => {
-      expect(await messagesOf(CreateLeaveRequestDto, { ...LEAVE, ...changes })).toContain(message);
+      expect(
+        await messagesOf(CreateLeaveRequestDto, { ...LEAVE, ...changes }),
+      ).toContain(message);
     });
   });
 
@@ -76,28 +97,63 @@ describe('request DTOs', () => {
     it.each<[string, unknown, string]>([
       ['zero', 0, 'loanAmount must be greater than 0'],
       ['negative', -10, 'loanAmount must be greater than 0'],
-      ['more than 2 decimals', 10.555, 'loanAmount must be a number with at most 2 decimals'],
+      [
+        'more than 2 decimals',
+        10.555,
+        'loanAmount must be a number with at most 2 decimals',
+      ],
       ['a text', '100', 'loanAmount must be a number with at most 2 decimals'],
-      ['missing', undefined, 'loanAmount must be a number with at most 2 decimals'],
-      ['too large for DECIMAL(10,2)', 100000000, 'loanAmount must not be greater than 99999999.99'],
+      [
+        'missing',
+        undefined,
+        'loanAmount must be a number with at most 2 decimals',
+      ],
+      [
+        'too large for DECIMAL(10,2)',
+        100000000,
+        'loanAmount must not be greater than 99999999.99',
+      ],
     ])('rejects an amount that is %s', async (_, loanAmount, message) => {
-      expect(await messagesOf(CreateLoanRequestDto, { ...LOAN, loanAmount })).toContain(message);
+      expect(
+        await messagesOf(CreateLoanRequestDto, { ...LOAN, loanAmount }),
+      ).toContain(message);
     });
 
     it.each([0.01, 99999999.99])('accepts %d', async (loanAmount) => {
-      expect(await messagesOf(CreateLoanRequestDto, { ...LOAN, loanAmount })).toEqual([]);
+      expect(
+        await messagesOf(CreateLoanRequestDto, { ...LOAN, loanAmount }),
+      ).toEqual([]);
     });
   });
 
   describe('CreatePermissionRequestDto', () => {
     it.each<[string, object, string]>([
-      ['a date in another format', { permissionDate: '10/03/2026' }, 'permissionDate must have the format YYYY-MM-DD'],
-      ['an hour over 23', { startTime: '24:00' }, 'startTime must be a time in the format HH:MM'],
-      ['a time without minutes', { endTime: '12' }, 'endTime must be a time in the format HH:MM'],
-      ['no start time', { startTime: undefined }, 'startTime must be a time in the format HH:MM'],
+      [
+        'a date in another format',
+        { permissionDate: '10/03/2026' },
+        'permissionDate must have the format YYYY-MM-DD',
+      ],
+      [
+        'an hour over 23',
+        { startTime: '24:00' },
+        'startTime must be a time in the format HH:MM',
+      ],
+      [
+        'a time without minutes',
+        { endTime: '12' },
+        'endTime must be a time in the format HH:MM',
+      ],
+      [
+        'no start time',
+        { startTime: undefined },
+        'startTime must be a time in the format HH:MM',
+      ],
     ])('rejects %s', async (_, changes, message) => {
       expect(
-        await messagesOf(CreatePermissionRequestDto, { ...PERMISSION, ...changes }),
+        await messagesOf(CreatePermissionRequestDto, {
+          ...PERMISSION,
+          ...changes,
+        }),
       ).toContain(message);
     });
 

@@ -14,10 +14,15 @@ function toSeconds(time: string): number {
 // BR-08: the working hours of one day, from the check-in and check-out times
 // (HH:MM:SS of the same day), in hours rounded to 2 decimals.
 // Example: 08:00:00 to 15:30:00 gives 7.5.
-export function calculateWorkingHours(checkIn: string, checkOut: string): number {
+export function calculateWorkingHours(
+  checkIn: string,
+  checkOut: string,
+): number {
   const worked = toSeconds(checkOut) - toSeconds(checkIn);
   if (worked <= 0) {
-    throw new RangeError('The check-out time must be later than the check-in time');
+    throw new RangeError(
+      'The check-out time must be later than the check-in time',
+    );
   }
   // One hundredth of an hour is 36 seconds; rounding whole hundredths keeps
   // the result free of floating point noise.

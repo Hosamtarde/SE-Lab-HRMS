@@ -21,7 +21,9 @@ describe('EmployeesRepository', () => {
   it('checks an email against the other users only, so an employee keeps their own', async () => {
     users.existsBy.mockResolvedValue(false);
 
-    await expect(repository.emailUsedByOther('sara@company.com', 12)).resolves.toBe(false);
+    await expect(
+      repository.emailUsedByOther('sara@company.com', 12),
+    ).resolves.toBe(false);
     expect(users.existsBy).toHaveBeenCalledWith({
       email: 'sara@company.com',
       userId: Not(12),
@@ -45,8 +47,13 @@ describe('EmployeesRepository', () => {
 
     await repository.findActiveManagers();
 
-    const [options] = users.find.mock.calls[0];
-    expect(options.where).toEqual({ status: true, role: In([Role.Manager, Role.HRAdmin]) });
+    const [options] = users.find.mock.calls[0] as [
+      { where: unknown; select: unknown },
+    ];
+    expect(options.where).toEqual({
+      status: true,
+      role: In([Role.Manager, Role.HRAdmin]),
+    });
     expect(options.select).not.toHaveProperty('password');
   });
 
@@ -55,7 +62,9 @@ describe('EmployeesRepository', () => {
 
     await expect(repository.findProfile(12)).resolves.toBeNull();
 
-    const [options] = profiles.findOne.mock.calls[0];
+    const [options] = profiles.findOne.mock.calls[0] as [
+      { where: unknown; select: { user: unknown } },
+    ];
     expect(options.where).toEqual({ userId: 12 });
     expect(options.select.user).not.toHaveProperty('password');
   });
@@ -110,8 +119,14 @@ describe('EmployeesRepository', () => {
     await repository.updateProfile(manager, 40, { position: 'Lead' });
 
     expect(transaction.save).toHaveBeenCalledWith(User, { email: 'a@b.c' });
-    expect(transaction.insert).toHaveBeenCalledWith(EmployeeProfile, { userId: 40 });
-    expect(transaction.update).toHaveBeenCalledWith(User, { userId: 40 }, { firstName: 'Omar' });
+    expect(transaction.insert).toHaveBeenCalledWith(EmployeeProfile, {
+      userId: 40,
+    });
+    expect(transaction.update).toHaveBeenCalledWith(
+      User,
+      { userId: 40 },
+      { firstName: 'Omar' },
+    );
     expect(transaction.update).toHaveBeenCalledWith(
       EmployeeProfile,
       { userId: 40 },
@@ -133,7 +148,9 @@ describe('DepartmentsRepository', () => {
 
     await repository.findAll();
 
-    expect(departments.find).toHaveBeenCalledWith({ order: { departmentName: 'ASC' } });
+    expect(departments.find).toHaveBeenCalledWith({
+      order: { departmentName: 'ASC' },
+    });
   });
 
   it.each([true, false])('answers %s for exists', async (exists) => {

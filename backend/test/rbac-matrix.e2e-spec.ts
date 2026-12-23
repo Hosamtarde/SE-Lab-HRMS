@@ -2,33 +2,53 @@ import { INestApplication, RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { ModulesContainer } from '@nestjs/core';
 import request from 'supertest';
+import { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
 import { Clock, LocalMoment } from '../src/attendance/clock';
+import { LoginResponse } from '../src/auth/auth.types';
 import { Role } from '../src/common/enums/role.enum';
+import { EmployeeResponse } from '../src/employees/employees.service';
 import { Department } from '../src/employees/entities/department.entity';
 import { Notification } from '../src/notifications/entities/notification.entity';
 import { hasRequiredRole } from '../src/auth/role-hierarchy';
+import { RequestItem } from '../src/requests/requests.types';
 import {
   createAuthTestApp,
   TEST_ADMIN,
   TEST_EMPLOYEE,
   TEST_MANAGER,
 } from './utils/auth-test-app';
+import { bodyOf, messageOf } from './utils/response-body';
 
 const TODAY = '2026-03-10';
 const PASSWORD = 'Secret@123';
 const FORBIDDEN = 'Your role does not have permission to perform this action';
 
 type Caller = Role | 'no token';
-const CALLERS: Caller[] = ['no token', Role.Employee, Role.Manager, Role.HRAdmin];
+const CALLERS: Caller[] = [
+  'no token',
+  Role.Employee,
+  Role.Manager,
+  Role.HRAdmin,
+];
 
 type Method = 'get' | 'post' | 'patch';
 type RequestType = 'leave' | 'loan' | 'permission';
 
 const REQUEST_BODIES: Record<RequestType, object> = {
-  leave: { leaveType: 'Annual', startDate: '2026-03-15', endDate: '2026-03-17', reason: 'Trip' },
+  leave: {
+    leaveType: 'Annual',
+    startDate: '2026-03-15',
+    endDate: '2026-03-17',
+    reason: 'Trip',
+  },
   loan: { loanAmount: 250, reason: 'Books' },
-  permission: { permissionDate: TODAY, startTime: '10:00', endTime: '11:00', reason: 'Doctor' },
+  permission: {
+    permissionDate: TODAY,
+    startTime: '10:00',
+    endTime: '11:00',
+    reason: 'Doctor',
+  },
 };
 
 // What one call sends. prepare runs right before the call, so every allowed
@@ -56,42 +76,57 @@ interface Session {
 }
 
 // Every route of the application's controllers, as "METHOD /api/path".
-function discoverRoutes(app: INestApplication): string[] {
+function discoverRoutes(app: INestApplication<App>): string[] {
   const routes: string[] = [];
   for (const module of app.get(ModulesContainer).values()) {
     for (const { metatype } of module.controllers.values()) {
       if (!metatype) continue;
       const base = Reflect.getMetadata(PATH_METADATA, metatype) as string;
-      const prototype = (metatype as { prototype: Record<string, unknown> }).prototype;
+      const prototype = (metatype as { prototype: Record<string, unknown> })
+        .prototype;
       for (const name of Object.getOwnPropertyNames(prototype)) {
         const handler = prototype[name];
         if (name === 'constructor' || typeof handler !== 'function') continue;
-        const path = Reflect.getMetadata(PATH_METADATA, handler) as string | undefined;
+        const path = Reflect.getMetadata(PATH_METADATA, handler) as
+          string | undefined;
         if (path === undefined) continue;
-        const method = RequestMethod[Reflect.getMetadata(METHOD_METADATA, handler) as number];
-        const full = `/api/${base}/${path}`.replace(/\/+/g, '/').replace(/\/$/, '');
+        const method =
+          RequestMethod[
+            Reflect.getMetadata(METHOD_METADATA, handler) as number
+          ];
+        const full = `/api/${base}/${path}`
+          .replace(/\/+/g, '/')
+          .replace(/\/$/, '');
         routes.push(`${method} ${full}`);
       }
     }
   }
   // The routes added by the test helper are not part of the application.
-  return routes.filter((route) => !route.includes('/api/protected-test')).sort();
+  return routes
+    .filter((route) => !route.includes('/api/protected-test'))
+    .sort();
 }
 
 describe('RBAC matrix of every endpoint (e2e)', () => {
-  let app: INestApplication;
+  let app: INestApplication<App>;
   let dataSource: DataSource;
   let now: LocalMoment;
   const sessions = {} as Record<Role, Session>;
   let departmentId: number;
   let emailCounter = 0;
 
-  async function login(credentials: { email: string; password: string }): Promise<Session> {
+  async function login(credentials: {
+    email: string;
+    password: string;
+  }): Promise<Session> {
     const res = await request(app.getHttpServer())
       .post('/api/auth/login')
       .send(credentials)
       .expect(200);
-    return { token: res.body.token, userId: res.body.user.userId };
+    return {
+      token: bodyOf<LoginResponse>(res).token,
+      userId: bodyOf<LoginResponse>(res).user.userId,
+    };
   }
 
   const nextEmail = () => `matrix${++emailCounter}@company.com`;
@@ -114,7 +149,7 @@ describe('RBAC matrix of every endpoint (e2e)', () => {
       .set('Authorization', `Bearer ${sessions[Role.HRAdmin].token}`)
       .send(newEmployeeBody())
       .expect(201);
-    return res.body.userId;
+    return bodyOf<EmployeeResponse>(res).userId;
   }
 
   // A Pending request of the seeded employee, whom both the seeded manager and
@@ -125,13 +160,14 @@ describe('RBAC matrix of every endpoint (e2e)', () => {
       .set('Authorization', `Bearer ${sessions[Role.Employee].token}`)
       .send(REQUEST_BODIES[type])
       .expect(201);
-    return res.body.requestId;
+    return bodyOf<RequestItem>(res).requestId;
   }
 
   // An unread notification of the caller. Notifications are created only by
   // the system, so the row is written directly.
   async function notificationOf(caller: Caller): Promise<number> {
-    const userId = sessions[caller === 'no token' ? Role.Employee : caller].userId;
+    const userId =
+      sessions[caller === 'no token' ? Role.Employee : caller].userId;
     const { identifiers } = await dataSource.manager.insert(Notification, {
       userId,
       title: 'Loan request approved',
@@ -139,7 +175,7 @@ describe('RBAC matrix of every endpoint (e2e)', () => {
       notificationType: 'request',
       isRead: false,
     });
-    return identifiers[0].notificationId;
+    return identifiers[0].notificationId as number;
   }
 
   const seededEmployeeId = () => sessions[Role.Employee].userId;
@@ -241,17 +277,20 @@ describe('RBAC matrix of every endpoint (e2e)', () => {
       route: 'PATCH /api/employees/:id/deactivate',
       minRole: Role.HRAdmin,
       status: 200,
-      prepare: async () => ({ path: `/api/employees/${await createEmployee()}/deactivate` }),
+      prepare: async () => ({
+        path: `/api/employees/${await createEmployee()}/deactivate`,
+      }),
     },
     // Requests: every role submits its own; a Manager processes (BR-11).
-    ...(['leave', 'loan', 'permission'] as const).map(
-      (type): Endpoint => ({
-        route: `POST /api/requests/${type}`,
-        minRole: Role.Employee,
-        status: 201,
-        prepare: () => ({ path: `/api/requests/${type}`, body: REQUEST_BODIES[type] }),
+    ...(['leave', 'loan', 'permission'] as const).map((type): Endpoint => ({
+      route: `POST /api/requests/${type}`,
+      minRole: Role.Employee,
+      status: 201,
+      prepare: () => ({
+        path: `/api/requests/${type}`,
+        body: REQUEST_BODIES[type],
       }),
-    ),
+    })),
     {
       route: 'GET /api/requests/mine',
       minRole: Role.Employee,
@@ -292,7 +331,8 @@ describe('RBAC matrix of every endpoint (e2e)', () => {
   // The routes that need no token at all.
   const PUBLIC_ROUTES = ['GET /api/health', 'POST /api/auth/login'];
 
-  const methodOf = (route: string) => route.split(' ')[0].toLowerCase() as Method;
+  const methodOf = (route: string) =>
+    route.split(' ')[0].toLowerCase() as Method;
 
   function expectedStatus(endpoint: Endpoint, caller: Caller): number {
     if (caller === 'no token') return 401;
@@ -308,7 +348,9 @@ describe('RBAC matrix of every endpoint (e2e)', () => {
     sessions[Role.Manager] = await login(TEST_MANAGER);
     sessions[Role.HRAdmin] = await login(TEST_ADMIN);
     departmentId = (
-      await dataSource.manager.findOneByOrFail(Department, { departmentName: 'Finance' })
+      await dataSource.manager.findOneByOrFail(Department, {
+        departmentName: 'Finance',
+      })
     ).departmentId;
   }, 60000);
 
@@ -317,7 +359,9 @@ describe('RBAC matrix of every endpoint (e2e)', () => {
   });
 
   it('covers every route of the controllers, and only those', () => {
-    const covered = [...new Set([...ENDPOINTS.map((e) => e.route), ...PUBLIC_ROUTES])].sort();
+    const covered = [
+      ...new Set([...ENDPOINTS.map((e) => e.route), ...PUBLIC_ROUTES]),
+    ].sort();
 
     expect(covered).toEqual(discoverRoutes(app));
   });
@@ -327,31 +371,37 @@ describe('RBAC matrix of every endpoint (e2e)', () => {
     ['POST /api/auth/login', TEST_EMPLOYEE, 200],
   ] as const)('%s needs no token', async (route, body, status) => {
     const [, path] = route.split(' ');
-    const res = await request(app.getHttpServer())[methodOf(route)](path).send(body);
+    const res = await request(app.getHttpServer())
+      [methodOf(route)](path)
+      .send(body);
 
     expect(res.status).toBe(status);
   });
 
-  describe.each(ENDPOINTS.map((endpoint) => [`${endpoint.route} (${endpoint.minRole}+)`, endpoint] as const))(
-    '%s',
-    (_, endpoint) => {
-      it.each(CALLERS)('%s', async (caller) => {
-        const { path, body } = await endpoint.prepare(caller);
-        const req = request(app.getHttpServer())[methodOf(endpoint.route)](path);
-        if (caller !== 'no token') {
-          req.set('Authorization', `Bearer ${sessions[caller].token}`);
-        }
+  describe.each(
+    ENDPOINTS.map(
+      (endpoint) =>
+        [`${endpoint.route} (${endpoint.minRole}+)`, endpoint] as const,
+    ),
+  )('%s', (_, endpoint) => {
+    it.each(CALLERS)('%s', async (caller) => {
+      const { path, body } = await endpoint.prepare(caller);
+      const req = request(app.getHttpServer())[methodOf(endpoint.route)](path);
+      if (caller !== 'no token') {
+        req.set('Authorization', `Bearer ${sessions[caller].token}`);
+      }
 
-        const res = await req.send(body);
+      const res = await req.send(body);
 
-        const expected = expectedStatus(endpoint, caller);
-        expect({ status: res.status, body: res.body }).toMatchObject({ status: expected });
-        if (expected === 403) {
-          expect(res.body.message).toBe(FORBIDDEN);
-        }
+      const expected = expectedStatus(endpoint, caller);
+      expect({ status: res.status, body: res.body as unknown }).toMatchObject({
+        status: expected,
       });
-    },
-  );
+      if (expected === 403) {
+        expect(messageOf(res)).toBe(FORBIDDEN);
+      }
+    });
+  });
 
   it('rejects an invalid token on every protected route with 401', async () => {
     for (const endpoint of ENDPOINTS) {

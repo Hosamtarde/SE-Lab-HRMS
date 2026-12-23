@@ -20,7 +20,9 @@ describe('NotificationsRepository', () => {
   });
 
   it('always saves a new notification as unread and reads it back', async () => {
-    notifications.insert.mockResolvedValue({ identifiers: [{ notificationId: 9 }] });
+    notifications.insert.mockResolvedValue({
+      identifiers: [{ notificationId: 9 }],
+    });
     notifications.findOneOrFail.mockResolvedValue({ notificationId: 9 });
 
     await repository.create({
@@ -55,7 +57,9 @@ describe('NotificationsRepository', () => {
     notifications.count.mockResolvedValue(3);
 
     await expect(repository.countUnread(12)).resolves.toBe(3);
-    expect(notifications.count).toHaveBeenCalledWith({ where: { userId: 12, isRead: false } });
+    expect(notifications.count).toHaveBeenCalledWith({
+      where: { userId: 12, isRead: false },
+    });
   });
 
   it('finds a notification only together with its owner', async () => {

@@ -9,7 +9,11 @@ import { RequestDecidedListener } from './request-decided.listener';
 @Module({
   imports: [TypeOrmModule.forFeature([Notification])],
   controllers: [NotificationsController],
-  providers: [NotificationsRepository, NotificationsService, RequestDecidedListener],
+  providers: [
+    NotificationsRepository,
+    NotificationsService,
+    RequestDecidedListener,
+  ],
   exports: [TypeOrmModule],
 })
 export class NotificationsModule {}

@@ -7,6 +7,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app.setup';
@@ -41,7 +42,7 @@ class ProtectedTestController {
 // A test can pass its own test-only controllers.
 export async function createAuthTestApp(
   testControllers: Type[] = [],
-): Promise<INestApplication> {
+): Promise<INestApplication<App>> {
   const seedUsers = {
     SEED_ADMIN: TEST_ADMIN,
     SEED_MANAGER: TEST_MANAGER,

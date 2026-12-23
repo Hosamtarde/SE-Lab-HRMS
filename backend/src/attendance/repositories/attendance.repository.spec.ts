@@ -10,7 +10,9 @@ const queryError = (driverError: object) =>
 
 describe('isDuplicateRecordError', () => {
   it('is true for the MySQL duplicate key error', () => {
-    expect(isDuplicateRecordError(queryError({ code: 'ER_DUP_ENTRY' }))).toBe(true);
+    expect(isDuplicateRecordError(queryError({ code: 'ER_DUP_ENTRY' }))).toBe(
+      true,
+    );
   });
 
   it.each<[string, unknown]>([
@@ -43,7 +45,9 @@ describe('AttendanceRepository', () => {
     records.insert.mockResolvedValue({ identifiers: [{ attendanceId: 30 }] });
     records.findOneOrFail.mockResolvedValue(saved);
 
-    await expect(repository.createCheckIn(12, '2026-03-10', '08:00:00')).resolves.toBe(saved);
+    await expect(
+      repository.createCheckIn(12, '2026-03-10', '08:00:00'),
+    ).resolves.toBe(saved);
 
     expect(records.insert).toHaveBeenCalledWith({
       userId: 12,
@@ -59,9 +63,9 @@ describe('AttendanceRepository', () => {
     const duplicate = queryError({ code: 'ER_DUP_ENTRY' });
     records.insert.mockRejectedValue(duplicate);
 
-    await expect(repository.createCheckIn(12, '2026-03-10', '08:00:00')).rejects.toBe(
-      duplicate,
-    );
+    await expect(
+      repository.createCheckIn(12, '2026-03-10', '08:00:00'),
+    ).rejects.toBe(duplicate);
     expect(records.findOneOrFail).not.toHaveBeenCalled();
   });
 
@@ -70,7 +74,9 @@ describe('AttendanceRepository', () => {
 
     await expect(repository.findOfDay(12, '2026-03-10')).resolves.toBeNull();
     expect(records.findOne).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { userId: 12, attendanceDate: '2026-03-10' } }),
+      expect.objectContaining({
+        where: { userId: 12, attendanceDate: '2026-03-10' },
+      }),
     );
   });
 
@@ -78,7 +84,9 @@ describe('AttendanceRepository', () => {
     it('writes the time and the hours only on a record without a check-out', async () => {
       records.update.mockResolvedValue({ affected: 1 });
 
-      await expect(repository.setCheckOut(30, '16:00:00', 8)).resolves.toBe(true);
+      await expect(repository.setCheckOut(30, '16:00:00', 8)).resolves.toBe(
+        true,
+      );
       expect(records.update).toHaveBeenCalledWith(
         { attendanceId: 30, checkOutTime: IsNull() },
         { checkOutTime: '16:00:00', workingHours: 8 },
@@ -90,7 +98,9 @@ describe('AttendanceRepository', () => {
       async (affected) => {
         records.update.mockResolvedValue({ affected });
 
-        await expect(repository.setCheckOut(30, '16:00:00', 8)).resolves.toBe(false);
+        await expect(repository.setCheckOut(30, '16:00:00', 8)).resolves.toBe(
+          false,
+        );
       },
     );
   });

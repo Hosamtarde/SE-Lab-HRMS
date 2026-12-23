@@ -3,11 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { RequestStatus } from '../../common/enums/request-status.enum';
 import { LeaveRequest } from '../entities/leave-request.entity';
-import {
-  Decision,
-  ReviewableRequests,
-  ReviewTarget,
-} from '../requests.types';
+import { Decision, ReviewableRequests, ReviewTarget } from '../requests.types';
 import {
   findPendingRequests,
   findRequestForReview,
@@ -33,9 +29,7 @@ const LEAVE_SELECT = {
 };
 
 @Injectable()
-export class LeaveRequestsRepository
-  implements ReviewableRequests<LeaveRequest>
-{
+export class LeaveRequestsRepository implements ReviewableRequests<LeaveRequest> {
   constructor(
     @InjectRepository(LeaveRequest)
     private readonly requests: Repository<LeaveRequest>,
@@ -51,7 +45,7 @@ export class LeaveRequestsRepository
     });
     return this.requests.findOneOrFail({
       select: LEAVE_SELECT,
-      where: { leaveRequestId: identifiers[0].leaveRequestId },
+      where: { leaveRequestId: identifiers[0].leaveRequestId as number },
     });
   }
 
@@ -69,7 +63,12 @@ export class LeaveRequestsRepository
     reviewerId: number,
     managerId: number | null,
   ): Promise<LeaveRequest[]> {
-    return findPendingRequests(this.requests, 'leave_request_id', reviewerId, managerId);
+    return findPendingRequests(
+      this.requests,
+      'leave_request_id',
+      reviewerId,
+      managerId,
+    );
   }
 
   findForReview(id: number): Promise<ReviewTarget<LeaveRequest> | null> {
@@ -81,6 +80,12 @@ export class LeaveRequestsRepository
     status: Decision,
     approvedBy: number,
   ): Promise<boolean> {
-    return updateStatusIfPending(this.requests, 'leave_request_id', id, status, approvedBy);
+    return updateStatusIfPending(
+      this.requests,
+      'leave_request_id',
+      id,
+      status,
+      approvedBy,
+    );
   }
 }

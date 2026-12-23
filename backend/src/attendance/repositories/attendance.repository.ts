@@ -17,7 +17,8 @@ const RECORD_SELECT = {
 export function isDuplicateRecordError(error: unknown): boolean {
   return (
     error instanceof QueryFailedError &&
-    (error.driverError as { code?: string } | undefined)?.code === 'ER_DUP_ENTRY'
+    (error.driverError as { code?: string } | undefined)?.code ===
+      'ER_DUP_ENTRY'
   );
 }
 
@@ -42,7 +43,7 @@ export class AttendanceRepository {
     });
     return this.records.findOneOrFail({
       select: RECORD_SELECT,
-      where: { attendanceId: identifiers[0].attendanceId },
+      where: { attendanceId: identifiers[0].attendanceId as number },
     });
   }
 

@@ -65,12 +65,15 @@ describe('AuthService', () => {
         email: EMAIL,
         role: Role.Employee,
       });
-      const payload = await jwtService.verifyAsync(result.token);
+      const payload = await jwtService.verifyAsync<{
+        iat: number;
+        exp: number;
+      }>(result.token);
       expect(payload).toEqual({
         sub: 12,
         role: Role.Employee,
-        iat: expect.any(Number),
-        exp: expect.any(Number),
+        iat: expect.any(Number) as number,
+        exp: expect.any(Number) as number,
       });
       expect(payload.exp - payload.iat).toBe(3600);
     });

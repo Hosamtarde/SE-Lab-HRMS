@@ -14,7 +14,9 @@ async function runSeeds(): Promise<void> {
   await AppDataSource.initialize();
   try {
     for (const file of files) {
-      const seed = (await import(join(seedsDir, file))).default as SeedFn;
+      const { default: seed } = (await import(join(seedsDir, file))) as {
+        default: SeedFn;
+      };
       await seed(AppDataSource);
       console.log(`Seed executed: ${file}`);
     }

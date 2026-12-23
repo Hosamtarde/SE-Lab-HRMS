@@ -1,7 +1,13 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
+import { LoginResponse } from '../src/auth/auth.types';
 import { Role } from '../src/common/enums/role.enum';
+import {
+  EmployeeListItem,
+  EmployeeResponse,
+} from '../src/employees/employees.service';
 import { Department } from '../src/employees/entities/department.entity';
 import {
   createAuthTestApp,
@@ -9,6 +15,7 @@ import {
   TEST_EMPLOYEE,
   TEST_MANAGER,
 } from './utils/auth-test-app';
+import { bodyOf, messageOf } from './utils/response-body';
 
 const UNKNOWN_ID = 999999;
 // The start of every bcrypt hash.
@@ -19,7 +26,7 @@ const INVALID_MANAGER =
 type Row = Record<string, unknown>;
 
 describe('Link an employee to a department and a manager (e2e)', () => {
-  let app: INestApplication;
+  let app: INestApplication<App>;
   let dataSource: DataSource;
   const tokens = {} as Record<Role, string>;
   const userIds = {} as Record<Role, number>;
@@ -54,11 +61,13 @@ describe('Link an employee to a department and a manager (e2e)', () => {
   // Every column of both rows, read straight from the database.
   const userRow = async (userId: number): Promise<Row> =>
     (
-      await dataSource.query('SELECT * FROM users WHERE user_id = ?', [userId])
+      await dataSource.query<Row[]>('SELECT * FROM users WHERE user_id = ?', [
+        userId,
+      ])
     )[0];
   const profileRow = async (userId: number): Promise<Row> =>
     (
-      await dataSource.query(
+      await dataSource.query<Row[]>(
         'SELECT * FROM employee_profiles WHERE user_id = ?',
         [userId],
       )
@@ -78,7 +87,7 @@ describe('Link an employee to a department and a manager (e2e)', () => {
         managerId: userIds[Role.HRAdmin],
       })
       .expect(201);
-    return res.body.userId as number;
+    return bodyOf<EmployeeResponse>(res).userId;
   }
 
   beforeAll(async () => {
@@ -92,8 +101,8 @@ describe('Link an employee to a department and a manager (e2e)', () => {
     ] as const;
     for (const [role, credentials] of accounts) {
       const res = await login(credentials).expect(200);
-      tokens[role] = res.body.token;
-      userIds[role] = res.body.user.userId;
+      tokens[role] = bodyOf<LoginResponse>(res).token;
+      userIds[role] = bodyOf<LoginResponse>(res).user.userId;
     }
     for (const department of await dataSource.manager.find(Department)) {
       departmentIds[department.departmentName] = department.departmentId;
@@ -153,7 +162,7 @@ describe('Link an employee to a department and a manager (e2e)', () => {
       const res = await assign(UNKNOWN_ID, salesWithOmar());
 
       expect(res.status).toBe(404);
-      expect(res.body.message).toBe('Employee not found');
+      expect(messageOf(res)).toBe('Employee not found');
     });
 
     it('answers 400 for an id that is not a number', async () => {
@@ -167,7 +176,7 @@ describe('Link an employee to a department and a manager (e2e)', () => {
       });
 
       expect(res.status).toBe(400);
-      expect(res.body.message).toBe('Department not found');
+      expect(messageOf(res)).toBe('Department not found');
     });
 
     it.each([
@@ -182,7 +191,7 @@ describe('Link an employee to a department and a manager (e2e)', () => {
       });
 
       expect(res.status).toBe(400);
-      expect(res.body.message).toBe(INVALID_MANAGER);
+      expect(messageOf(res)).toBe(INVALID_MANAGER);
     });
 
     it.each([
@@ -195,7 +204,7 @@ describe('Link an employee to a department and a manager (e2e)', () => {
       });
 
       expect(res.status).toBe(400);
-      expect(res.body.message).toBe('An employee cannot be their own manager');
+      expect(messageOf(res)).toBe('An employee cannot be their own manager');
     });
 
     it.each([
@@ -276,7 +285,7 @@ describe('Link an employee to a department and a manager (e2e)', () => {
         tokens[Role.HRAdmin],
       ).expect(200);
 
-      const row = res.body.find(
+      const row = bodyOf<EmployeeListItem[]>(res).find(
         (employee: { userId: number }) => employee.userId === employeeId(),
       );
       expect(row).toMatchObject({

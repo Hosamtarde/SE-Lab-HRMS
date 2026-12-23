@@ -1,7 +1,10 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
+import { LoginResponse } from '../src/auth/auth.types';
 import { Role } from '../src/common/enums/role.enum';
+import { EmployeeResponse } from '../src/employees/employees.service';
 import { Department } from '../src/employees/entities/department.entity';
 import { EmployeeProfile } from '../src/employees/entities/employee-profile.entity';
 import { User } from '../src/employees/entities/user.entity';
@@ -12,13 +15,14 @@ import {
   TEST_EMPLOYEE,
   TEST_MANAGER,
 } from './utils/auth-test-app';
+import { bodyOf, messageOf } from './utils/response-body';
 
 const UNKNOWN_ID = 999999;
 // The start of every bcrypt hash.
 const HASH_PREFIX = '$2b$';
 
 describe('List, view and update employees (e2e)', () => {
-  let app: INestApplication;
+  let app: INestApplication<App>;
   let dataSource: DataSource;
   let sara: { userId: number; departmentId: number; managerId: number };
   let saraHash: string;
@@ -39,8 +43,8 @@ describe('List, view and update employees (e2e)', () => {
         .post('/api/auth/login')
         .send(credentials)
         .expect(200);
-      tokens[role] = res.body.token;
-      userIds[role] = res.body.user.userId;
+      tokens[role] = bodyOf<LoginResponse>(res).token;
+      userIds[role] = bodyOf<LoginResponse>(res).user.userId;
     }
 
     const finance = await dataSource.manager.findOneByOrFail(Department, {
@@ -61,7 +65,7 @@ describe('List, view and update employees (e2e)', () => {
         managerId: userIds[Role.Manager],
       })
       .expect(201);
-    sara = created.body;
+    sara = bodyOf<EmployeeResponse>(created);
     saraHash = (
       await dataSource.manager.findOneByOrFail(User, { userId: sara.userId })
     ).password;
@@ -190,7 +194,7 @@ describe('List, view and update employees (e2e)', () => {
         tokens[Role.HRAdmin],
       );
       expect(res.status).toBe(404);
-      expect(res.body.message).toBe('Employee not found');
+      expect(messageOf(res)).toBe('Employee not found');
     });
 
     it('answers 400 for an id that is not a number', async () => {
@@ -256,10 +260,9 @@ describe('List, view and update employees (e2e)', () => {
     });
 
     it('ignores department, manager, status and password', async () => {
-      const technology = await dataSource.manager.findOneByOrFail(
-        Department,
-        { departmentName: 'Information Technology' },
-      );
+      const technology = await dataSource.manager.findOneByOrFail(Department, {
+        departmentName: 'Information Technology',
+      });
       const res = await patch(sara.userId, {
         position: 'Auditor',
         departmentId: technology.departmentId,
@@ -299,9 +302,7 @@ describe('List, view and update employees (e2e)', () => {
       });
 
       expect(res.status).toBe(409);
-      expect(res.body.message).toBe(
-        'An employee with this email already exists',
-      );
+      expect(messageOf(res)).toBe('An employee with this email already exists');
       expect(await findUser(sara.userId)).toMatchObject({
         email: 'sarah@company.com',
         firstName: 'Sarah',
@@ -311,7 +312,7 @@ describe('List, view and update employees (e2e)', () => {
     it('answers 404 for an unknown id', async () => {
       const res = await patch(UNKNOWN_ID, { firstName: 'Nobody' });
       expect(res.status).toBe(404);
-      expect(res.body.message).toBe('Employee not found');
+      expect(messageOf(res)).toBe('Employee not found');
     });
 
     it.each([
@@ -344,7 +345,7 @@ describe('List, view and update employees (e2e)', () => {
       });
 
       expect(res.status).toBe(400);
-      expect(res.body.message).toBe('You cannot change your own role');
+      expect(messageOf(res)).toBe('You cannot change your own role');
       expect((await findUser(userIds[Role.HRAdmin])).role).toBe(Role.HRAdmin);
       expect((await findProfile(userIds[Role.HRAdmin])).position).toBe(
         'HR Administrator',
@@ -357,7 +358,7 @@ describe('List, view and update employees (e2e)', () => {
         position: 'HR Administrator',
       });
       expect(res.status).toBe(200);
-      expect(res.body.role).toBe(Role.HRAdmin);
+      expect(bodyOf<EmployeeResponse>(res).role).toBe(Role.HRAdmin);
     });
 
     it('rolls the users row back when the profile cannot be updated', async () => {

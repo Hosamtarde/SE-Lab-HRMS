@@ -100,15 +100,14 @@ describe('EmployeesService', () => {
     employees.emailExists.mockResolvedValue(false);
     employees.isActiveManager.mockResolvedValue(true);
     departments.exists.mockResolvedValue(true);
-    employees.createUser.mockImplementation(async (tx: Rows, data: NewUser) => {
+    employees.createUser.mockImplementation((tx: Rows, data: NewUser) => {
       tx.users.push(data);
-      return { ...data, userId: 12, createdAt: new Date() };
+      return Promise.resolve({ ...data, userId: 12, createdAt: new Date() });
     });
-    employees.createProfile.mockImplementation(
-      async (tx: Rows, data: NewProfile) => {
-        tx.profiles.push(data);
-      },
-    );
+    employees.createProfile.mockImplementation((tx: Rows, data: NewProfile) => {
+      tx.profiles.push(data);
+      return Promise.resolve();
+    });
     dataSource.transaction.mockImplementation(
       async (work: (tx: Rows) => Promise<unknown>) => {
         const tx: Rows = { users: [], profiles: [] };
@@ -146,7 +145,7 @@ describe('EmployeesService', () => {
         firstName: 'Sara',
         lastName: 'Ahmad',
         email: 'sara@company.com',
-        password: expect.any(String),
+        password: expect.any(String) as string,
         role: Role.Employee,
         status: true,
       },
@@ -305,13 +304,15 @@ describe('EmployeesService', () => {
       employees.findProfile.mockResolvedValue(profile(12, Role.Employee));
       employees.emailUsedByOther.mockResolvedValue(false);
       employees.updateUser.mockImplementation(
-        async (tx: Updates, _id: number, changes: UserChanges) => {
+        (tx: Updates, _id: number, changes: UserChanges) => {
           tx.users.push(changes);
+          return Promise.resolve();
         },
       );
       employees.updateProfile.mockImplementation(
-        async (tx: Updates, _id: number, changes: ProfileChanges) => {
+        (tx: Updates, _id: number, changes: ProfileChanges) => {
           tx.profiles.push(changes);
+          return Promise.resolve();
         },
       );
       dataSource.transaction.mockImplementation(

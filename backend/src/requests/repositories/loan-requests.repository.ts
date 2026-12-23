@@ -3,11 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { RequestStatus } from '../../common/enums/request-status.enum';
 import { LoanRequest } from '../entities/loan-request.entity';
-import {
-  Decision,
-  ReviewableRequests,
-  ReviewTarget,
-} from '../requests.types';
+import { Decision, ReviewableRequests, ReviewTarget } from '../requests.types';
 import {
   findPendingRequests,
   findRequestForReview,
@@ -29,9 +25,7 @@ const LOAN_SELECT = {
 };
 
 @Injectable()
-export class LoanRequestsRepository
-  implements ReviewableRequests<LoanRequest>
-{
+export class LoanRequestsRepository implements ReviewableRequests<LoanRequest> {
   constructor(
     @InjectRepository(LoanRequest)
     private readonly requests: Repository<LoanRequest>,
@@ -49,7 +43,7 @@ export class LoanRequestsRepository
     });
     return this.requests.findOneOrFail({
       select: LOAN_SELECT,
-      where: { loanId: identifiers[0].loanId },
+      where: { loanId: identifiers[0].loanId as number },
     });
   }
 
@@ -79,6 +73,12 @@ export class LoanRequestsRepository
     status: Decision,
     approvedBy: number,
   ): Promise<boolean> {
-    return updateStatusIfPending(this.requests, 'loan_id', id, status, approvedBy);
+    return updateStatusIfPending(
+      this.requests,
+      'loan_id',
+      id,
+      status,
+      approvedBy,
+    );
   }
 }

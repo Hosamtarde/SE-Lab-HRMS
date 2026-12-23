@@ -3,11 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { RequestStatus } from '../../common/enums/request-status.enum';
 import { PermissionRequest } from '../entities/permission-request.entity';
-import {
-  Decision,
-  ReviewableRequests,
-  ReviewTarget,
-} from '../requests.types';
+import { Decision, ReviewableRequests, ReviewTarget } from '../requests.types';
 import {
   findPendingRequests,
   findRequestForReview,
@@ -34,9 +30,7 @@ const PERMISSION_SELECT = {
 };
 
 @Injectable()
-export class PermissionRequestsRepository
-  implements ReviewableRequests<PermissionRequest>
-{
+export class PermissionRequestsRepository implements ReviewableRequests<PermissionRequest> {
   constructor(
     @InjectRepository(PermissionRequest)
     private readonly requests: Repository<PermissionRequest>,
@@ -55,7 +49,7 @@ export class PermissionRequestsRepository
     });
     return this.requests.findOneOrFail({
       select: PERMISSION_SELECT,
-      where: { permissionId: identifiers[0].permissionId },
+      where: { permissionId: identifiers[0].permissionId as number },
     });
   }
 
@@ -73,7 +67,12 @@ export class PermissionRequestsRepository
     reviewerId: number,
     managerId: number | null,
   ): Promise<PermissionRequest[]> {
-    return findPendingRequests(this.requests, 'permission_id', reviewerId, managerId);
+    return findPendingRequests(
+      this.requests,
+      'permission_id',
+      reviewerId,
+      managerId,
+    );
   }
 
   findForReview(id: number): Promise<ReviewTarget<PermissionRequest> | null> {
@@ -85,6 +84,12 @@ export class PermissionRequestsRepository
     status: Decision,
     approvedBy: number,
   ): Promise<boolean> {
-    return updateStatusIfPending(this.requests, 'permission_id', id, status, approvedBy);
+    return updateStatusIfPending(
+      this.requests,
+      'permission_id',
+      id,
+      status,
+      approvedBy,
+    );
   }
 }

@@ -29,10 +29,30 @@ describe('RequestDecidedListener', () => {
   });
 
   const cases: [DecidedRequestType, RequestDecision, string, string][] = [
-    ['leave', 'Approved', 'Leave request approved', 'Your leave request was approved.'],
-    ['leave', 'Rejected', 'Leave request rejected', 'Your leave request was rejected.'],
-    ['loan', 'Approved', 'Loan request approved', 'Your loan request was approved.'],
-    ['loan', 'Rejected', 'Loan request rejected', 'Your loan request was rejected.'],
+    [
+      'leave',
+      'Approved',
+      'Leave request approved',
+      'Your leave request was approved.',
+    ],
+    [
+      'leave',
+      'Rejected',
+      'Leave request rejected',
+      'Your leave request was rejected.',
+    ],
+    [
+      'loan',
+      'Approved',
+      'Loan request approved',
+      'Your loan request was approved.',
+    ],
+    [
+      'loan',
+      'Rejected',
+      'Loan request rejected',
+      'Your loan request was rejected.',
+    ],
     [
       'permission',
       'Approved',
@@ -66,11 +86,15 @@ describe('RequestDecidedListener', () => {
   );
 
   it('logs a failed notification and does not throw', async () => {
-    const logError = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const logError = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
     notificationsService.create.mockRejectedValue(new Error('Database down'));
 
     await expect(
-      listener.handle(new RequestDecidedEvent('loan', 7, EMPLOYEE_ID, 'Approved', MANAGER_ID)),
+      listener.handle(
+        new RequestDecidedEvent('loan', 7, EMPLOYEE_ID, 'Approved', MANAGER_ID),
+      ),
     ).resolves.toBeUndefined();
 
     expect(logError).toHaveBeenCalledWith(
@@ -81,11 +105,21 @@ describe('RequestDecidedListener', () => {
   });
 
   it('logs a failure that is not an Error as text', async () => {
-    const logError = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const logError = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
     notificationsService.create.mockRejectedValue('timeout');
 
     await expect(
-      listener.handle(new RequestDecidedEvent('leave', 41, EMPLOYEE_ID, 'Rejected', MANAGER_ID)),
+      listener.handle(
+        new RequestDecidedEvent(
+          'leave',
+          41,
+          EMPLOYEE_ID,
+          'Rejected',
+          MANAGER_ID,
+        ),
+      ),
     ).resolves.toBeUndefined();
 
     expect(logError).toHaveBeenCalledWith(

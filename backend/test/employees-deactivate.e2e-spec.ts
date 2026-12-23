@@ -1,7 +1,10 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
+import { LoginResponse } from '../src/auth/auth.types';
 import { Role } from '../src/common/enums/role.enum';
+import { EmployeeResponse } from '../src/employees/employees.service';
 import { Department } from '../src/employees/entities/department.entity';
 import { EmployeeProfile } from '../src/employees/entities/employee-profile.entity';
 import { User } from '../src/employees/entities/user.entity';
@@ -11,6 +14,7 @@ import {
   TEST_EMPLOYEE,
   TEST_MANAGER,
 } from './utils/auth-test-app';
+import { bodyOf, messageOf } from './utils/response-body';
 
 const UNKNOWN_ID = 999999;
 // The start of every bcrypt hash.
@@ -18,7 +22,7 @@ const HASH_PREFIX = '$2b$';
 const OMAR = { email: 'omar@company.com', password: 'Secret@123' };
 
 describe('Deactivate an employee (e2e)', () => {
-  let app: INestApplication;
+  let app: INestApplication<App>;
   let dataSource: DataSource;
   let omar: { userId: number; departmentId: number; managerId: number };
   let omarToken: string;
@@ -40,9 +44,9 @@ describe('Deactivate an employee (e2e)', () => {
     send('patch', `/api/employees/${id}/deactivate`, token);
 
   const managerIds = async () =>
-    (
-      await send('get', '/api/employees/managers', tokens[Role.HRAdmin])
-    ).body.map((manager: { userId: number }) => manager.userId);
+    bodyOf<{ userId: number }[]>(
+      await send('get', '/api/employees/managers', tokens[Role.HRAdmin]),
+    ).map((manager) => manager.userId);
 
   beforeAll(async () => {
     app = await createAuthTestApp();
@@ -55,8 +59,8 @@ describe('Deactivate an employee (e2e)', () => {
     ] as const;
     for (const [role, credentials] of accounts) {
       const res = await login(credentials).expect(200);
-      tokens[role] = res.body.token;
-      userIds[role] = res.body.user.userId;
+      tokens[role] = bodyOf<LoginResponse>(res).token;
+      userIds[role] = bodyOf<LoginResponse>(res).user.userId;
     }
 
     // A Manager, so the managers list can be checked as well.
@@ -77,8 +81,8 @@ describe('Deactivate an employee (e2e)', () => {
         managerId: userIds[Role.HRAdmin],
       })
       .expect(201);
-    omar = created.body;
-    omarToken = (await login(OMAR).expect(200)).body.token;
+    omar = bodyOf<EmployeeResponse>(created);
+    omarToken = bodyOf<LoginResponse>(await login(OMAR).expect(200)).token;
   }, 60000);
 
   afterAll(async () => {
@@ -87,7 +91,10 @@ describe('Deactivate an employee (e2e)', () => {
 
   describe('access', () => {
     it('answers 401 without a token', async () => {
-      const res = await send('patch', `/api/employees/${omar.userId}/deactivate`);
+      const res = await send(
+        'patch',
+        `/api/employees/${omar.userId}/deactivate`,
+      );
       expect(res.status).toBe(401);
     });
 
@@ -109,7 +116,7 @@ describe('Deactivate an employee (e2e)', () => {
   it('answers 404 for an unknown id', async () => {
     const res = await deactivate(UNKNOWN_ID);
     expect(res.status).toBe(404);
-    expect(res.body.message).toBe('Employee not found');
+    expect(messageOf(res)).toBe('Employee not found');
   });
 
   it('answers 400 for an id that is not a number', async () => {
@@ -120,7 +127,7 @@ describe('Deactivate an employee (e2e)', () => {
     const res = await deactivate(userIds[Role.HRAdmin]);
 
     expect(res.status).toBe(400);
-    expect(res.body.message).toBe('You cannot deactivate your own account');
+    expect(messageOf(res)).toBe('You cannot deactivate your own account');
     const admin = await dataSource.manager.findOneByOrFail(User, {
       userId: userIds[Role.HRAdmin],
     });
@@ -130,9 +137,9 @@ describe('Deactivate an employee (e2e)', () => {
   describe('a successful deactivation', () => {
     beforeAll(async () => {
       // Before: Omar logs in, works with his token and is a manager option.
-      expect(
-        (await send('get', '/api/protected-test', omarToken)).status,
-      ).toBe(200);
+      expect((await send('get', '/api/protected-test', omarToken)).status).toBe(
+        200,
+      );
       expect(await managerIds()).toContain(omar.userId);
     });
 
@@ -176,21 +183,21 @@ describe('Deactivate an employee (e2e)', () => {
         tokens[Role.HRAdmin],
       );
       expect(res.status).toBe(200);
-      expect(res.body.status).toBe(false);
+      expect(bodyOf<EmployeeResponse>(res).status).toBe(false);
     });
 
     it('stops the employee from logging in with the generic message', async () => {
       const res = await login(OMAR);
 
       expect(res.status).toBe(401);
-      expect(res.body.message).toBe('Invalid email or password');
+      expect(messageOf(res)).toBe('Invalid email or password');
       expect(res.body).not.toHaveProperty('token');
     });
 
     it('rejects the token issued before the deactivation', async () => {
-      expect(
-        (await send('get', '/api/protected-test', omarToken)).status,
-      ).toBe(401);
+      expect((await send('get', '/api/protected-test', omarToken)).status).toBe(
+        401,
+      );
       expect(
         (await send('get', '/api/employees/managers', omarToken)).status,
       ).toBe(401);
@@ -204,7 +211,7 @@ describe('Deactivate an employee (e2e)', () => {
       const res = await deactivate(omar.userId);
 
       expect(res.status).toBe(409);
-      expect(res.body.message).toBe('Employee is already deactivated');
+      expect(messageOf(res)).toBe('Employee is already deactivated');
     });
   });
 });

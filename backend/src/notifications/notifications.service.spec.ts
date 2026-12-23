@@ -113,22 +113,30 @@ describe('NotificationsService', () => {
 
       expect(repository.findOwn).toHaveBeenCalledWith(5, USER_ID);
       expect(repository.markRead).toHaveBeenCalledWith(5, USER_ID);
-      expect(result).toEqual(expect.objectContaining({ notificationId: 5, isRead: true }));
+      expect(result).toEqual(
+        expect.objectContaining({ notificationId: 5, isRead: true }),
+      );
     });
 
     it('is idempotent: a read notification is returned as read without a second update', async () => {
-      repository.findOwn.mockResolvedValue(notification({ notificationId: 5, isRead: true }));
+      repository.findOwn.mockResolvedValue(
+        notification({ notificationId: 5, isRead: true }),
+      );
 
       const result = await service.markRead(USER_ID, 5);
 
       expect(repository.markRead).not.toHaveBeenCalled();
-      expect(result).toEqual(expect.objectContaining({ notificationId: 5, isRead: true }));
+      expect(result).toEqual(
+        expect.objectContaining({ notificationId: 5, isRead: true }),
+      );
     });
 
     it('answers 404 for an unknown id or a notification of another user', async () => {
       repository.findOwn.mockResolvedValue(null);
 
-      const error = await service.markRead(USER_ID, 99).catch((caught: unknown) => caught);
+      const error = await service
+        .markRead(USER_ID, 99)
+        .catch((caught: unknown) => caught);
 
       expect(error).toBeInstanceOf(NotFoundException);
       expect((error as Error).message).toBe('Notification not found');

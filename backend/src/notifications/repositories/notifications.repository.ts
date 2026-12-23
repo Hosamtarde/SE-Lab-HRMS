@@ -35,7 +35,7 @@ export class NotificationsRepository {
     });
     return this.notifications.findOneOrFail({
       select: NOTIFICATION_SELECT,
-      where: { notificationId: identifiers[0].notificationId },
+      where: { notificationId: identifiers[0].notificationId as number },
     });
   }
 
@@ -52,7 +52,10 @@ export class NotificationsRepository {
   }
 
   // null when the id is unknown or the notification belongs to another user.
-  findOwn(notificationId: number, userId: number): Promise<Notification | null> {
+  findOwn(
+    notificationId: number,
+    userId: number,
+  ): Promise<Notification | null> {
     return this.notifications.findOne({
       select: NOTIFICATION_SELECT,
       where: { notificationId, userId },
@@ -60,6 +63,9 @@ export class NotificationsRepository {
   }
 
   async markRead(notificationId: number, userId: number): Promise<void> {
-    await this.notifications.update({ notificationId, userId }, { isRead: true });
+    await this.notifications.update(
+      { notificationId, userId },
+      { isRead: true },
+    );
   }
 }

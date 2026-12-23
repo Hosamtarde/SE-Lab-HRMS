@@ -27,7 +27,11 @@ function onlyTeamOf<T extends ObjectLiteral>(
     return query;
   }
   return query
-    .innerJoin(EmployeeProfile, 'profile', `profile.user_id = ${employeeAlias}.user_id`)
+    .innerJoin(
+      EmployeeProfile,
+      'profile',
+      `profile.user_id = ${employeeAlias}.user_id`,
+    )
     .andWhere('profile.manager_id = :managerId', { managerId })
     .andWhere(`${employeeAlias}.user_id <> :managerId`, { managerId });
 }
@@ -75,7 +79,11 @@ export class DashboardRepository {
             .getRawMany<{ status: RequestStatus; count: string }>(),
       ),
     );
-    const counts: RequestStatusCounts = { pending: 0, approved: 0, rejected: 0 };
+    const counts: RequestStatusCounts = {
+      pending: 0,
+      approved: 0,
+      rejected: 0,
+    };
     const keys: Record<RequestStatus, keyof RequestStatusCounts> = {
       [RequestStatus.Pending]: 'pending',
       [RequestStatus.Approved]: 'approved',
@@ -109,7 +117,10 @@ export class DashboardRepository {
         'COALESCE(SUM(record.check_in_time IS NOT NULL AND record.check_out_time IS NULL), 0)',
         'checkedIn',
       )
-      .addSelect('COALESCE(SUM(record.check_out_time IS NOT NULL), 0)', 'checkedOut')
+      .addSelect(
+        'COALESCE(SUM(record.check_out_time IS NOT NULL), 0)',
+        'checkedOut',
+      )
       .where('employee.status = :active', { active: true });
     const raw = await onlyTeamOf(query, 'employee', managerId).getRawOne<{
       totalEmployees: string;

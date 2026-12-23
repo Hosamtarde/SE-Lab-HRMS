@@ -1,9 +1,13 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
+import { AttendanceRecordResponse } from '../src/attendance/attendance.types';
 import { Clock, LocalMoment } from '../src/attendance/clock';
 import { AttendanceRecord } from '../src/attendance/entities/attendance-record.entity';
+import { LoginResponse } from '../src/auth/auth.types';
 import { createAuthTestApp, TEST_EMPLOYEE } from './utils/auth-test-app';
+import { bodyOf, messageOf } from './utils/response-body';
 
 const PATHS = {
   checkIn: '/api/attendance/check-in',
@@ -13,7 +17,7 @@ const PATHS = {
 const DAY = '2026-03-10';
 
 describe('Attendance: working hours on check-out (e2e)', () => {
-  let app: INestApplication;
+  let app: INestApplication<App>;
   let dataSource: DataSource;
   // The server clock is fixed to this moment in every test.
   let now: LocalMoment;
@@ -21,15 +25,17 @@ describe('Attendance: working hours on check-out (e2e)', () => {
   let userId = 0;
 
   const send = (method: 'get' | 'post', path: string) =>
-    request(app.getHttpServer())[method](path).set('Authorization', `Bearer ${token}`);
+    request(app.getHttpServer())
+      [method](path)
+      .set('Authorization', `Bearer ${token}`);
 
   // The value as MySQL stores it, read without the entity.
   async function storedHours(): Promise<{ text: string | null; type: string }> {
-    const [row] = await dataSource.query(
+    const [row] = await dataSource.query<{ text: string | null }[]>(
       'SELECT working_hours AS text FROM attendance_records WHERE user_id = ? AND attendance_date = ?',
       [userId, DAY],
     );
-    const [column] = await dataSource.query(
+    const [column] = await dataSource.query<{ type: string }[]>(
       'SELECT COLUMN_TYPE AS type FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?',
       ['attendance_records', 'working_hours'],
     );
@@ -50,8 +56,8 @@ describe('Attendance: working hours on check-out (e2e)', () => {
       .post('/api/auth/login')
       .send(TEST_EMPLOYEE)
       .expect(200);
-    token = res.body.token;
-    userId = res.body.user.userId;
+    token = bodyOf<LoginResponse>(res).token;
+    userId = bodyOf<LoginResponse>(res).user.userId;
   }, 60000);
 
   beforeEach(async () => {
@@ -66,7 +72,7 @@ describe('Attendance: working hours on check-out (e2e)', () => {
   it('has null hours in today before the check-in and before the check-out', async () => {
     const empty = await send('get', PATHS.today);
     expect(empty.status).toBe(200);
-    expect(empty.body.workingHours).toBeNull();
+    expect(bodyOf<AttendanceRecordResponse>(empty).workingHours).toBeNull();
 
     await checkInAt('08:00:00');
     now = { date: DAY, time: '12:00:00' };
@@ -93,7 +99,9 @@ describe('Attendance: working hours on check-out (e2e)', () => {
       checkOutTime: '15:30:00',
       workingHours: 7.5,
     });
-    expect(typeof res.body.workingHours).toBe('number');
+    expect(typeof bodyOf<AttendanceRecordResponse>(res).workingHours).toBe(
+      'number',
+    );
     // The JSON has a number, not the "7.50" string of the driver.
     expect(res.text).toContain('"workingHours":7.5');
   });
@@ -107,9 +115,13 @@ describe('Attendance: working hours on check-out (e2e)', () => {
     const res = await send('get', PATHS.today);
 
     expect(res.status).toBe(200);
-    expect(res.body.workingHours).toBe(7.5);
-    expect(res.body.workingHours).toBe(checkOut.body.workingHours);
-    expect(typeof res.body.workingHours).toBe('number');
+    expect(bodyOf<AttendanceRecordResponse>(res).workingHours).toBe(7.5);
+    expect(bodyOf<AttendanceRecordResponse>(res).workingHours).toBe(
+      bodyOf<AttendanceRecordResponse>(checkOut).workingHours,
+    );
+    expect(typeof bodyOf<AttendanceRecordResponse>(res).workingHours).toBe(
+      'number',
+    );
   });
 
   it('stores the hours in the database in the same write as the check-out time', async () => {
@@ -131,7 +143,7 @@ describe('Attendance: working hours on check-out (e2e)', () => {
     const res = await send('post', PATHS.checkOut);
 
     expect(res.status).toBe(200);
-    expect(res.body.workingHours).toBe(7.53);
+    expect(bodyOf<AttendanceRecordResponse>(res).workingHours).toBe(7.53);
     expect((await storedHours()).text).toBe('7.53');
   });
 
@@ -142,7 +154,7 @@ describe('Attendance: working hours on check-out (e2e)', () => {
       .set('Authorization', `Bearer ${token}`)
       .send({ workingHours: 12 });
     expect(checkIn.status).toBe(201);
-    expect(checkIn.body.workingHours).toBeNull();
+    expect(bodyOf<AttendanceRecordResponse>(checkIn).workingHours).toBeNull();
     expect((await storedHours()).text).toBeNull();
 
     now = { date: DAY, time: '15:30:00' };
@@ -152,7 +164,7 @@ describe('Attendance: working hours on check-out (e2e)', () => {
       .send({ workingHours: 99.99, working_hours: 99.99 });
 
     expect(checkOut.status).toBe(200);
-    expect(checkOut.body.workingHours).toBe(7.5);
+    expect(bodyOf<AttendanceRecordResponse>(checkOut).workingHours).toBe(7.5);
     expect((await storedHours()).text).toBe('7.50');
   });
 
@@ -165,7 +177,7 @@ describe('Attendance: working hours on check-out (e2e)', () => {
     const res = await send('post', PATHS.checkOut);
 
     expect(res.status).toBe(409);
-    expect(res.body.message).toBe('You have already checked out today');
+    expect(messageOf(res)).toBe('You have already checked out today');
     expect((await storedHours()).text).toBe('7.50');
   });
 
@@ -175,7 +187,7 @@ describe('Attendance: working hours on check-out (e2e)', () => {
     const res = await send('post', PATHS.checkOut);
 
     expect(res.status).toBe(400);
-    expect(res.body.message).toBe(
+    expect(messageOf(res)).toBe(
       'The check-out time must be later than the check-in time',
     );
     expect((await storedHours()).text).toBeNull();
@@ -185,7 +197,7 @@ describe('Attendance: working hours on check-out (e2e)', () => {
     const res = await send('post', PATHS.checkOut);
 
     expect(res.status).toBe(400);
-    expect(res.body.message).toBe('You must check in before you check out');
+    expect(messageOf(res)).toBe('You must check in before you check out');
     expect(await dataSource.manager.count(AttendanceRecord)).toBe(0);
   });
 });
