@@ -3,7 +3,7 @@ import { Link, Outlet, useNavigate } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import { navItemsFor } from '../app/nav';
 import logoUrl from '../assets/logo.svg';
-import { useAuth } from '../auth/AuthContext';
+import { useAuth } from '../auth/useAuth';
 import { useUnreadNotifications } from '../hooks/useUnreadNotifications';
 import { NavLinks } from './layout/NavLinks';
 import { UserMenu } from './layout/UserMenu';

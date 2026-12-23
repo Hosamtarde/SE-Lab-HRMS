@@ -3,7 +3,7 @@ import { ArrowLeft, CircleCheck, Save } from 'lucide-react';
 import { useParams } from 'react-router-dom';
 import { apiRequest } from '../api/client';
 import type { EmployeeDetails } from '../api/employees';
-import { useAuth } from '../auth/AuthContext';
+import { useAuth } from '../auth/useAuth';
 import { ErrorMessage } from '../components/ErrorMessage';
 import { PageHeader } from '../components/layout/PageHeader';
 import { Loading } from '../components/Loading';

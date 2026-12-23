@@ -1,7 +1,8 @@
 import { act, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { UNAUTHORIZED_EVENT } from '../api/client';
-import { AuthProvider, useAuth, type AuthUser } from './AuthContext';
+import { AuthProvider, type AuthUser } from './AuthContext';
+import { useAuth } from './useAuth';
 
 const SARA: AuthUser = {
   userId: 12,

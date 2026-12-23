@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { CircleCheck, Network, Pencil, UserMinus, UserPlus, Users } from 'lucide-react';
 import { apiRequest } from '../api/client';
 import type { EmployeeDetails, EmployeeListItem } from '../api/employees';
-import { useAuth } from '../auth/AuthContext';
+import { useAuth } from '../auth/useAuth';
 import { EmployeeTable, type EmployeeRowAction } from '../components/employees/EmployeeTable';
 import { PageHeader } from '../components/layout/PageHeader';
 import { Loading } from '../components/Loading';

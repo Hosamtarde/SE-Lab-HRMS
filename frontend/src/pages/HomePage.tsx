@@ -43,26 +43,33 @@ export function HomePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const fetchDashboard = useCallback(
+    () =>
+      getDashboard()
+        .then((result) => {
+          if (!isDashboard(result)) {
+            throw new Error('The server sent an unexpected answer');
+          }
+          setDashboard(result);
+        })
+        .catch((caught: unknown) => {
+          setDashboard(null);
+          setError(errorText(caught));
+        })
+        .finally(() => setLoading(false)),
+    [],
+  );
+
+  // A retry shows the loading state again; the first load starts in it.
+  const load = useCallback(() => {
     setLoading(true);
     setError(null);
-    try {
-      const result = await getDashboard();
-      if (!isDashboard(result)) {
-        throw new Error('The server sent an unexpected answer');
-      }
-      setDashboard(result);
-    } catch (caught) {
-      setDashboard(null);
-      setError(errorText(caught));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    return fetchDashboard();
+  }, [fetchDashboard]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void fetchDashboard();
+  }, [fetchDashboard]);
 
   let content;
   if (loading) {

@@ -8,7 +8,7 @@ import type {
   EmployeeDetails,
   ManagerOption,
 } from '../api/employees';
-import { ROLE_TONES } from '../components/employees/EmployeeTable';
+import { ROLE_TONES } from '../components/employees/roleTones';
 import { ErrorMessage } from '../components/ErrorMessage';
 import { PageHeader } from '../components/layout/PageHeader';
 import { Loading } from '../components/Loading';

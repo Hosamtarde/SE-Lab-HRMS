@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import type { EmployeeListItem } from '../../api/employees';
-import type { Role } from '../../auth/AuthContext';
-import { Badge, Button, ButtonLink, type BadgeTone, type ButtonVariant } from '../ui';
+import { Badge, Button, ButtonLink, type ButtonVariant } from '../ui';
+import { ROLE_TONES } from './roleTones';
 
 interface RowActionBase {
   label: string;
@@ -19,11 +19,6 @@ export type EmployeeRowAction = RowActionBase &
     | { onSelect: (employee: EmployeeListItem) => void; to?: never }
   );
 
-export const ROLE_TONES: Record<Role, BadgeTone> = {
-  Employee: 'neutral',
-  Manager: 'info',
-  'HR Admin': 'brand',
-};
 
 const COLUMNS = ['Name', 'Email', 'Role', 'Position', 'Department', 'Manager', 'Status'];
 
