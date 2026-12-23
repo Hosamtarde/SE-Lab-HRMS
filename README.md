@@ -22,6 +22,7 @@ NestJS, React, MySQL (TypeORM), Docker, JWT, Jest, Postman.
 - `backend/`  NestJS REST API
 - `frontend/` React web application
 - `docs/`     SRS document
+  ([SRS_FINAL.md](docs/SRS_FINAL.md), [DESIGN_PATTERNS.md](docs/DESIGN_PATTERNS.md))
 - `docker/`   Docker support files (MySQL init scripts)
 
 ## How to run
