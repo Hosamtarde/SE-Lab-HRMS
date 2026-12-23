@@ -1,0 +1,24 @@
+# Production image of the HRMS web application.
+# Build: docker build -f Dockerfile.prod -t hrms-frontend:prod .
+# The API is called on the same origin under /api; nginx forwards it to BACKEND_URL.
+
+# ---- build: install dependencies and build the static files ----
+FROM node:24-alpine AS build
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+
+# ---- runtime: nginx (non-root) serving dist ----
+FROM nginxinc/nginx-unprivileged:alpine AS runtime
+# Non-secret defaults; override them when the container starts.
+ENV PORT=8080 \
+    BACKEND_URL=http://backend:3000
+# The official entrypoint runs envsubst on /etc/nginx/templates/*.template
+# and writes the result to /etc/nginx/conf.d/.
+COPY nginx.conf.template /etc/nginx/templates/default.conf.template
+COPY --from=build /app/dist /usr/share/nginx/html
+EXPOSE 8080
+HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
+  CMD wget -q -O /dev/null "http://127.0.0.1:${PORT}/" || exit 1
