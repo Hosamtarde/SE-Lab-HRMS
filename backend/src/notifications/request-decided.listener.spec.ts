@@ -79,4 +79,19 @@ describe('RequestDecidedListener', () => {
     );
     logError.mockRestore();
   });
+
+  it('logs a failure that is not an Error as text', async () => {
+    const logError = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    notificationsService.create.mockRejectedValue('timeout');
+
+    await expect(
+      listener.handle(new RequestDecidedEvent('leave', 41, EMPLOYEE_ID, 'Rejected', MANAGER_ID)),
+    ).resolves.toBeUndefined();
+
+    expect(logError).toHaveBeenCalledWith(
+      'Could not create the notification for leave request 41',
+      'timeout',
+    );
+    logError.mockRestore();
+  });
 });
