@@ -46,11 +46,11 @@ describe('Landing page', () => {
     expect(screen.queryByRole('navigation', { name: 'Main navigation' })).toBeNull();
   });
 
-  it('is not shown at "/" to a signed-in user, who sees the home page instead', () => {
+  it('is not shown at "/" to a signed-in user, who sees the dashboard instead', () => {
     storeSession();
     renderApp('/');
 
-    screen.getByRole('heading', { level: 1, name: 'Home' });
+    screen.getByRole('heading', { level: 1, name: 'Dashboard' });
     screen.getByRole('navigation', { name: 'Main navigation' });
     expect(screen.queryByRole('heading', { name: LANDING_TITLE })).toBeNull();
   });
