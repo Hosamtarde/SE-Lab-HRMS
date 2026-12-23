@@ -12,6 +12,9 @@ export function buildDatabaseOptions(
     password: env.DB_PASSWORD,
     database: env.DB_NAME,
     synchronize: false,
+    // caching_sha2_password (default in MySQL 8.4 and 9) needs the server's RSA key for a
+    // full login on a connection without TLS; mysql2 only fetches it when this is enabled.
+    extra: { allowPublicKeyRetrieval: true },
     entities: [join(__dirname, '..', '**', '*.entity.{ts,js}')],
     migrations: [join(__dirname, 'migrations', '*.{ts,js}')],
   };
