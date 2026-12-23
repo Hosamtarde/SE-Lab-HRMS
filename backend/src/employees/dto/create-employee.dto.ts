@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsDateString,
@@ -50,6 +51,7 @@ export class CreateEmployeeDto {
   position: string;
 
   // The pattern rejects a time part, strict rejects days like 2026-02-30.
+  @ApiProperty({ format: 'date', example: '2026-01-15' })
   @Matches(/^\d{4}-\d{2}-\d{2}$/, {
     message: 'hireDate must have the format YYYY-MM-DD',
   })

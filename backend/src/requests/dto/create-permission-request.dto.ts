@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { IsDay, IsReason, IsTimeOfDay } from './request-rules';
 
 // The user comes from the token and the status is always Pending (BR-10), so
@@ -9,6 +10,7 @@ export class CreatePermissionRequestDto {
   @IsTimeOfDay('startTime')
   startTime: string;
 
+  @ApiProperty({ example: '12:30' })
   @IsTimeOfDay('endTime')
   endTime: string;
 

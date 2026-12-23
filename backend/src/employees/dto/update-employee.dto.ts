@@ -1,3 +1,4 @@
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsDateString,
   IsEmail,
@@ -49,6 +50,7 @@ export class UpdateEmployeeDto {
   @MaxLength(50)
   position?: string;
 
+  @ApiPropertyOptional({ format: 'date', example: '2026-01-15' })
   @Optional()
   @Matches(/^\d{4}-\d{2}-\d{2}$/, {
     message: 'hireDate must have the format YYYY-MM-DD',
