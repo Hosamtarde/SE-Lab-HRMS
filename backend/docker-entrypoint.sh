@@ -11,19 +11,40 @@ DB_WAIT_INTERVAL="${DB_WAIT_INTERVAL:-2}"
 
 echo "Waiting for the database at ${DB_HOST}:${DB_PORT:-3306} ..."
 attempt=1
-until node -e "
+# On failure, print the mysql2 error (code and message) and the connection settings in use.
+# The password itself is never printed, only whether it is set.
+until ATTEMPT="$attempt" node -e "
+  const env = process.env;
+  const settings = {
+    host: env.DB_HOST,
+    port: Number(env.DB_PORT || 3306),
+    user: env.DB_USER,
+    password: env.DB_PASSWORD,
+    database: env.DB_NAME,
+    connectTimeout: 5000,
+    // Same as the application (src/database/database.config.ts): needed by caching_sha2_password.
+    allowPublicKeyRetrieval: true,
+  };
+  const describe = (e) =>
+    [e.code, e.errno, e.address && e.address + ':' + e.port, e.sqlMessage || e.message]
+      .filter((part) => part !== undefined && part !== '')
+      .join(' ');
   require('mysql2/promise')
-    .createConnection({
-      host: process.env.DB_HOST,
-      port: Number(process.env.DB_PORT || 3306),
-      user: process.env.DB_USER,
-      password: process.env.DB_PASSWORD,
-      database: process.env.DB_NAME,
-      connectTimeout: 5000,
-    })
+    .createConnection(settings)
     .then((c) => c.end())
     .then(() => process.exit(0))
-    .catch(() => process.exit(1));
+    .catch((err) => {
+      // With several addresses (IPv4 and IPv6) Node reports one error per address.
+      const reasons = Array.isArray(err.errors) && err.errors.length
+        ? err.errors.map(describe).join('; ')
+        : describe(err);
+      console.error(
+        'Attempt ' + env.ATTEMPT + ' failed: ' + (reasons || String(err)) +
+        ' [host=' + settings.host + ' port=' + settings.port + ' user=' + settings.user +
+        ' database=' + settings.database + ' password=' + (settings.password ? 'set' : 'empty') + ']'
+      );
+      process.exit(1);
+    });
 "; do
   if [ "$attempt" -ge "$DB_WAIT_RETRIES" ]; then
     echo "The database is not reachable after ${attempt} attempts, giving up." >&2

@@ -140,6 +140,12 @@ pipeline deploys, so nothing reaches production without passing CI.
 nginx forwards `/api/*` to `BACKEND_URL` over HTTPS (`proxy_ssl_server_name on` in
 `frontend/nginx.conf.template`).
 
+## Troubleshooting
+
+| Symptom | What to do |
+|---------|------------|
+| Backend log repeats `Database not ready (attempt n/30)` and the frontend answers `502` | Read the `Attempt n failed: ...` line above it in the backend logs. It shows the error code and message (for example `ENOTFOUND`: wrong `DB_HOST` or the services are not in the same project and environment; `ECONNREFUSED`/`ETIMEDOUT`: wrong `DB_PORT` or MySQL not started; `ER_ACCESS_DENIED_ERROR`: wrong `DB_USER`/`DB_PASSWORD`) and the host, port, user and database in use, and whether the password is set. Fix the backend variable it points to and redeploy. |
+
 ## Rollback
 
 - **Fastest (Railway)**: open the service -> *Deployments*, pick the last good deployment ->
