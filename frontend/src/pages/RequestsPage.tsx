@@ -1,20 +1,24 @@
 import { useState, type FormEvent } from 'react';
-import { CircleCheck, Inbox, Send } from 'lucide-react';
+import { Inbox, Send } from 'lucide-react';
 import { apiRequest } from '../api/client';
 import type { RequestItem, RequestStatus, RequestType } from '../api/requests';
 import { ErrorMessage } from '../components/ErrorMessage';
 import { PageHeader } from '../components/layout/PageHeader';
-import { Loading } from '../components/Loading';
 import {
   Badge,
   Button,
+  DataTable,
   EmptyState,
   ErrorState,
   Field,
   Input,
+  Notice,
   Panel,
   Select,
+  SkeletonRows,
+  Textarea,
   type BadgeTone,
+  type Column,
 } from '../components/ui';
 import { useApi } from '../hooks/useApi';
 import {
@@ -38,9 +42,6 @@ const STATUS_TONES: Record<RequestStatus, BadgeTone> = {
   Rejected: 'danger',
 };
 
-const COLUMNS = ['Type', 'Details', 'Status', 'Submitted'];
-
-// YYYY-MM-DD read as a local day, so the date never moves with the timezone.
 function shortDate(date: string): string {
   const [year, month, day] = date.split('-').map(Number);
   return new Date(year, month - 1, day).toLocaleDateString('en-GB', {
@@ -52,6 +53,12 @@ function shortDate(date: string): string {
 
 const shortTime = (time: string) => time.slice(0, 5);
 
+const formatAmount = (amount: number) =>
+  amount.toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+
 function detailsOf(item: RequestItem): string {
   switch (item.type) {
     case 'leave':
@@ -59,10 +66,7 @@ function detailsOf(item: RequestItem): string {
         ? `${item.leaveType}, ${shortDate(item.startDate)}`
         : `${item.leaveType}, ${shortDate(item.startDate)} to ${shortDate(item.endDate)}`;
     case 'loan':
-      return item.loanAmount.toLocaleString('en-US', {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      });
+      return formatAmount(item.loanAmount);
     case 'permission':
       return `${shortDate(item.permissionDate)}, ${shortTime(item.startTime)} to ${shortTime(item.endTime)}`;
   }
@@ -78,43 +82,92 @@ function submittedOn(createdAt: string): string {
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-function RequestTable({ requests }: { requests: RequestItem[] }) {
-  return (
-    // The table scrolls inside this box on small screens, never the whole page.
-    <div className="overflow-x-auto rounded-control border border-ink-200">
-      <table className="w-full min-w-[640px] border-collapse text-left text-sm">
-        <thead className="bg-ink-50 text-xs font-semibold uppercase tracking-wide text-ink-600">
-          <tr>
-            {COLUMNS.map((column) => (
-              <th key={column} scope="col" className="px-4 py-3">
-                {column}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-ink-100 text-ink-900">
-          {requests.map((item) => (
-            <tr key={`${item.type}-${item.requestId}`} className="hover:bg-ink-50">
-              <th scope="row" className="whitespace-nowrap px-4 py-3 font-medium">
-                {TYPE_LABELS[item.type]}
-              </th>
-              <td className="px-4 py-3">
-                <p>{detailsOf(item)}</p>
-                {item.reason && <p className="mt-0.5 break-words text-ink-600">{item.reason}</p>}
-              </td>
-              <td className="px-4 py-3">
-                <Badge tone={STATUS_TONES[item.requestStatus]}>{item.requestStatus}</Badge>
-              </td>
-              <td className="whitespace-nowrap px-4 py-3 text-ink-700">
-                {submittedOn(item.createdAt)}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
+const plural = (count: number, word: string) => `${count} ${count === 1 ? word : `${word}s`}`;
+
+function dayNumber(date: string): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return null;
+  }
+  const [year, month, day] = date.split('-').map(Number);
+  return Date.UTC(year, month - 1, day) / 86_400_000;
 }
+
+function minuteOf(time: string): number | null {
+  if (!/^\d{2}:\d{2}/.test(time)) {
+    return null;
+  }
+  const [hours, minutes] = time.split(':').map(Number);
+  return hours * 60 + minutes;
+}
+
+function lengthOf(type: RequestType, values: Record<string, string>): [string, string] {
+  if (type === 'leave') {
+    const start = dayNumber(values.startDate);
+    const end = dayNumber(values.endDate);
+    const days = start !== null && end !== null && end >= start ? end - start + 1 : null;
+    return ['Length', days === null ? 'Choose the dates' : plural(days, 'day')];
+  }
+  if (type === 'permission') {
+    const start = minuteOf(values.startTime);
+    const end = minuteOf(values.endTime);
+    if (start === null || end === null || end <= start) {
+      return ['Length', 'Choose the times'];
+    }
+    const hours = Math.floor((end - start) / 60);
+    const minutes = (end - start) % 60;
+    return ['Length', hours === 0 ? `${minutes} min` : `${hours} h ${minutes} min`];
+  }
+  const amount = Number(values.loanAmount);
+  return [
+    'Amount',
+    values.loanAmount && Number.isFinite(amount) && amount > 0
+      ? formatAmount(amount)
+      : 'Enter the amount',
+  ];
+}
+
+const columns: Column<RequestItem>[] = [
+  {
+    key: 'request',
+    header: 'Request',
+    mobile: 'primary',
+    cell: (item) => (
+      <span className="block">
+        <span className="block font-medium text-ink-900">{TYPE_LABELS[item.type]}</span>
+        <span className="block text-xs text-ink-600">#{item.requestId}</span>
+      </span>
+    ),
+  },
+  {
+    key: 'details',
+    header: 'Details',
+    cell: (item) => (
+      <span className="block max-w-md">
+        <span className="block text-ink-800">{detailsOf(item)}</span>
+        {item.reason && (
+          <span className="mt-0.5 block break-words text-sm text-ink-600">{item.reason}</span>
+        )}
+      </span>
+    ),
+  },
+  {
+    key: 'status',
+    header: 'Status',
+    mobile: 'aside',
+    cell: (item) => (
+      <Badge tone={STATUS_TONES[item.requestStatus]} dot>
+        {item.requestStatus}
+      </Badge>
+    ),
+  },
+  {
+    key: 'submitted',
+    header: 'Submitted',
+    cell: (item) => (
+      <span className="tabular whitespace-nowrap text-ink-600">{submittedOn(item.createdAt)}</span>
+    ),
+  },
+];
 
 export function RequestsPage() {
   const mine = useApi<RequestItem[]>('/requests/mine');
@@ -158,8 +211,6 @@ export function RequestsPage() {
     }
   }
 
-  // Props shared by the inputs. Field adds the id, aria-invalid and
-  // aria-describedby.
   function control(name: string) {
     return {
       value: (values as Record<string, string>)[name] ?? '',
@@ -173,7 +224,7 @@ export function RequestsPage() {
 
   let list;
   if (mine.loading) {
-    list = <Loading />;
+    list = <SkeletonRows rows={3} />;
   } else if (mine.error) {
     list = (
       <ErrorState
@@ -191,108 +242,142 @@ export function RequestsPage() {
       />
     );
   } else {
-    list = <RequestTable requests={mine.data} />;
+    list = (
+      <DataTable
+        columns={columns}
+        rows={mine.data}
+        rowKey={(item) => `${item.type}-${item.requestId}`}
+        caption="My requests"
+      />
+    );
   }
+
+  const [lengthLabel, lengthValue] = lengthOf(type, values as Record<string, string>);
 
   return (
     <>
       <PageHeader title="Requests" />
       <div className="flex flex-col gap-6">
-        <form className="flex flex-col gap-6" onSubmit={handleSubmit} noValidate>
+        <form className="flex flex-col gap-4" onSubmit={handleSubmit} noValidate>
           {serverError && <ErrorMessage message={serverError} />}
           {sentType && (
-            <div
-              className="flex items-start gap-2.5 rounded-control border border-success-border bg-success-bg px-4 py-3 text-sm text-success"
-              role="status"
-            >
-              <CircleCheck className="mt-0.5 size-4 shrink-0" strokeWidth={2} aria-hidden="true" />
-              <span>{`Your ${sentType} request was submitted. Its status is Pending.`}</span>
-            </div>
+            <Notice message={`Your ${sentType} request was submitted. Its status is Pending.`} />
           )}
 
-          <Panel
-            title="New request"
-            description="Choose the type of request, then fill in the details."
-          >
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Request type" className="sm:col-span-2">
-                <Select
-                  value={type}
-                  disabled={sending}
-                  onChange={(event) => changeType(event.target.value as RequestType)}
-                >
-                  {(Object.keys(TYPE_LABELS) as RequestType[]).map((option) => (
-                    <option key={option} value={option}>
-                      {TYPE_LABELS[option]}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-
-              {type === 'leave' && (
-                <>
-                  <Field
-                    label="Leave type"
-                    hint="For example Annual or Sick."
-                    error={fieldErrors.leaveType}
-                    className="sm:col-span-2"
+          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+            <Panel
+              title="New request"
+              description="Choose the type of request, then fill in the details."
+              footer={
+                <div className="flex justify-end">
+                  <Button type="submit" icon={Send} loading={sending}>
+                    {sending ? 'Submitting...' : 'Submit request'}
+                  </Button>
+                </div>
+              }
+            >
+              <div className="grid gap-5 sm:grid-cols-2">
+                <Field label="Request type" className="sm:col-span-2">
+                  <Select
+                    value={type}
+                    disabled={sending}
+                    onChange={(event) => changeType(event.target.value as RequestType)}
                   >
-                    <Input type="text" {...control('leaveType')} />
-                  </Field>
-                  <Field label="Start date" error={fieldErrors.startDate}>
-                    <Input type="date" {...control('startDate')} />
-                  </Field>
-                  <Field label="End date" error={fieldErrors.endDate}>
-                    <Input type="date" {...control('endDate')} />
-                  </Field>
-                </>
-              )}
-
-              {type === 'loan' && (
-                <Field label="Amount" error={fieldErrors.loanAmount} className="sm:col-span-2">
-                  <Input
-                    type="number"
-                    inputMode="decimal"
-                    min="0.01"
-                    step="0.01"
-                    {...control('loanAmount')}
-                  />
+                    {(Object.keys(TYPE_LABELS) as RequestType[]).map((option) => (
+                      <option key={option} value={option}>
+                        {TYPE_LABELS[option]}
+                      </option>
+                    ))}
+                  </Select>
                 </Field>
-              )}
 
-              {type === 'permission' && (
-                <>
-                  <Field label="Date" error={fieldErrors.permissionDate} className="sm:col-span-2">
-                    <Input type="date" {...control('permissionDate')} />
-                  </Field>
-                  <Field label="Start time" error={fieldErrors.startTime}>
-                    <Input type="time" {...control('startTime')} />
-                  </Field>
-                  <Field label="End time" error={fieldErrors.endTime}>
-                    <Input type="time" {...control('endTime')} />
-                  </Field>
-                </>
-              )}
+                {type === 'leave' && (
+                  <>
+                    <Field
+                      label="Leave type"
+                      hint="For example Annual or Sick."
+                      error={fieldErrors.leaveType}
+                      className="sm:col-span-2"
+                    >
+                      <Input type="text" {...control('leaveType')} />
+                    </Field>
+                    <Field label="Start date" error={fieldErrors.startDate}>
+                      <Input type="date" {...control('startDate')} />
+                    </Field>
+                    <Field label="End date" error={fieldErrors.endDate}>
+                      <Input type="date" {...control('endDate')} />
+                    </Field>
+                  </>
+                )}
 
-              <Field label="Reason" error={fieldErrors.reason} className="sm:col-span-2">
-                <Input type="text" {...control('reason')} />
-              </Field>
-            </div>
-          </Panel>
+                {type === 'loan' && (
+                  <Field label="Amount" error={fieldErrors.loanAmount} className="sm:col-span-2">
+                    <Input
+                      type="number"
+                      inputMode="decimal"
+                      min="0.01"
+                      step="0.01"
+                      {...control('loanAmount')}
+                    />
+                  </Field>
+                )}
 
-          <div className="flex justify-end">
-            <Button type="submit" icon={Send} loading={sending}>
-              {sending ? 'Submitting...' : 'Submit request'}
-            </Button>
+                {type === 'permission' && (
+                  <>
+                    <Field
+                      label="Date"
+                      error={fieldErrors.permissionDate}
+                      className="sm:col-span-2"
+                    >
+                      <Input type="date" {...control('permissionDate')} />
+                    </Field>
+                    <Field label="Start time" error={fieldErrors.startTime}>
+                      <Input type="time" {...control('startTime')} />
+                    </Field>
+                    <Field label="End time" error={fieldErrors.endTime}>
+                      <Input type="time" {...control('endTime')} />
+                    </Field>
+                  </>
+                )}
+
+                <Field label="Reason" error={fieldErrors.reason} className="sm:col-span-2">
+                  <Textarea {...control('reason')} />
+                </Field>
+              </div>
+            </Panel>
+
+            <Panel title="Summary">
+              <dl className="flex flex-col gap-4 text-base">
+                <div>
+                  <dt className="text-sm text-ink-600">Request type</dt>
+                  <dd className="mt-0.5 text-ink-900">{TYPE_LABELS[type]}</dd>
+                </div>
+                <div>
+                  <dt className="text-sm text-ink-600">{lengthLabel}</dt>
+                  <dd className="tabular mt-0.5 text-ink-900">{lengthValue}</dd>
+                </div>
+                <div>
+                  <dt className="text-sm text-ink-600">Status after submitting</dt>
+                  <dd className="mt-1">
+                    <Badge tone="warning" dot>
+                      Pending
+                    </Badge>
+                  </dd>
+                </div>
+              </dl>
+            </Panel>
           </div>
         </form>
 
         <Panel
           title="My requests"
-          description={
-            mine.data && mine.data.length > 0
-              ? `${mine.data.length} ${mine.data.length === 1 ? 'request' : 'requests'}, newest first`
-              : undefined
+          flush
+          footer={
+            mine.data && mine.data.length > 0 ? (
+              <p className="text-sm text-ink-600">
+                {`${plural(mine.data.length, 'request')}, newest first`}
+              </p>
+            ) : undefined
           }
         >
           {list}

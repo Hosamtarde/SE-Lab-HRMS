@@ -44,12 +44,10 @@ type Reply = () => Response | Promise<Response>;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
-// Never answers, so a request stays loading.
 const never: Reply = () => new Promise<Response>(() => {});
 
 const fetchMock = vi.fn<typeof fetch>();
 let replies: Record<string, Reply>;
-// Replies for GET /api/requests/pending, one per call; the last one repeats.
 let listReplies: Reply[];
 
 function renderPage(role: Role = 'Manager', path = '/requests/pending') {
@@ -114,8 +112,12 @@ describe('PendingRequestsPage', () => {
     within(leave).getByRole('rowheader', { name: 'Sara Ahmad' });
     within(leave).getByText('Family trip');
     within(leave).getByText('10 Mar 2026');
-    within(leave).getByRole('button', { name: 'Approve leave request from Sara Ahmad' });
-    within(leave).getByRole('button', { name: 'Reject leave request from Sara Ahmad' });
+    within(leave).getByRole('button', {
+      name: 'Approve leave request from Sara Ahmad',
+    });
+    within(leave).getByRole('button', {
+      name: 'Reject leave request from Sara Ahmad',
+    });
 
     within(loan).getByText('Loan');
     within(loan).getByRole('rowheader', { name: 'Omar Khalil' });
@@ -127,7 +129,40 @@ describe('PendingRequestsPage', () => {
     within(permission).getByText('Doctor visit');
 
     expect(callsTo('GET', '/api/requests/pending')).toHaveLength(1);
-    expect(fetchMock.mock.calls[0][1]?.headers).toMatchObject({ Authorization: 'Bearer abc123' });
+    expect(fetchMock.mock.calls[0][1]?.headers).toMatchObject({
+      Authorization: 'Bearer abc123',
+    });
+  });
+
+  it('lists the requests as cards with Reject before Approve on a phone, and decides from a card', async () => {
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    replies['PATCH /api/requests/leave/41/approve'] = () => json({ ...LEAVE, approvedBy: 5 });
+    renderPage();
+
+    const list = await within(listPanel()).findByRole('list', {
+      name: 'Requests to review',
+    });
+    expect(within(listPanel()).queryByRole('table')).toBeNull();
+    const cards = within(list).getAllByRole('listitem');
+    expect(cards).toHaveLength(3);
+    expect(
+      within(cards[0])
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Reject', 'Approve']);
+
+    fireEvent.click(
+      within(cards[0]).getByRole('button', {
+        name: 'Approve leave request from Sara Ahmad',
+      }),
+    );
+
+    await screen.findByText('The leave request from Sara Ahmad was approved.');
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
   });
 
   it('shows the empty state when nothing is pending', async () => {
@@ -155,22 +190,29 @@ describe('PendingRequestsPage', () => {
   it.each([
     ['Approve', 'approve', 'approved'],
     ['Reject', 'reject', 'rejected'],
-  ])('%s calls the API, removes the row and shows a success message', async (button, action, done) => {
-    replies[`PATCH /api/requests/leave/41/${action}`] = () =>
-      json({ requestId: 41, type: 'leave', approvedBy: 5 });
-    renderPage();
-    await screen.findByText('Family trip');
+  ])(
+    '%s calls the API, removes the row and shows a success message',
+    async (button, action, done) => {
+      replies[`PATCH /api/requests/leave/41/${action}`] = () =>
+        json({ requestId: 41, type: 'leave', approvedBy: 5 });
+      renderPage();
+      await screen.findByText('Family trip');
 
-    fireEvent.click(screen.getByRole('button', { name: `${button} leave request from Sara Ahmad` }));
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: `${button} leave request from Sara Ahmad`,
+        }),
+      );
 
-    const message = await screen.findByText(`The leave request from Sara Ahmad was ${done}.`);
-    expect(message.closest('[role="status"]')).not.toBeNull();
-    expect(screen.queryByText('Family trip')).toBeNull();
-    within(listPanel()).getByText('Car repair');
-    within(listPanel()).getByText('2 requests, newest first');
-    expect(callsTo('PATCH', `/api/requests/leave/41/${action}`)).toHaveLength(1);
-    expect(callsTo('GET', '/api/requests/pending')).toHaveLength(1);
-  });
+      const message = await screen.findByText(`The leave request from Sara Ahmad was ${done}.`);
+      expect(message.closest('[role="status"]')).not.toBeNull();
+      expect(screen.queryByText('Family trip')).toBeNull();
+      within(listPanel()).getByText('Car repair');
+      within(listPanel()).getByText('2 requests, newest first');
+      expect(callsTo('PATCH', `/api/requests/leave/41/${action}`)).toHaveLength(1);
+      expect(callsTo('GET', '/api/requests/pending')).toHaveLength(1);
+    },
+  );
 
   it('calls the route of the type and id of the row', async () => {
     replies['PATCH /api/requests/loan/7/reject'] = () => json({ requestId: 7, type: 'loan' });
@@ -179,10 +221,16 @@ describe('PendingRequestsPage', () => {
     renderPage();
     await screen.findByText('Car repair');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reject loan request from Omar Khalil' }));
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Reject loan request from Omar Khalil',
+      }),
+    );
     await waitFor(() => expect(screen.queryByText('Car repair')).toBeNull());
     fireEvent.click(
-      screen.getByRole('button', { name: 'Approve permission request from Sara Ahmad' }),
+      screen.getByRole('button', {
+        name: 'Approve permission request from Sara Ahmad',
+      }),
     );
     await waitFor(() => expect(screen.queryByText('Doctor visit')).toBeNull());
 
@@ -197,7 +245,11 @@ describe('PendingRequestsPage', () => {
     renderPage();
     await screen.findByText('Car repair');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Approve loan request from Omar Khalil' }));
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Approve loan request from Omar Khalil',
+      }),
+    );
 
     await within(listPanel()).findByText('No pending requests');
   });
@@ -207,7 +259,9 @@ describe('PendingRequestsPage', () => {
     renderPage();
     await screen.findByText('Family trip');
 
-    const approve = screen.getByRole('button', { name: 'Approve leave request from Sara Ahmad' });
+    const approve = screen.getByRole('button', {
+      name: 'Approve leave request from Sara Ahmad',
+    });
     fireEvent.click(approve);
 
     await waitFor(() => expect(approve.getAttribute('aria-busy')).toBe('true'));
@@ -223,7 +277,11 @@ describe('PendingRequestsPage', () => {
     renderPage();
     await screen.findByText('Family trip');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Approve leave request from Sara Ahmad' }));
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Approve leave request from Sara Ahmad',
+      }),
+    );
 
     const alert = await screen.findByRole('alert');
     within(alert).getByText('This request has already been processed');
@@ -240,7 +298,11 @@ describe('PendingRequestsPage', () => {
     renderPage();
     await screen.findByText('Car repair');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reject loan request from Omar Khalil' }));
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Reject loan request from Omar Khalil',
+      }),
+    );
 
     await screen.findByText('Request not found');
     await within(listPanel()).findByText('Car repair');
