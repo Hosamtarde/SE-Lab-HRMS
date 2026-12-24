@@ -10,11 +10,8 @@ interface ControlProps {
 interface FieldProps {
   label: string;
   hint?: ReactNode;
-  // Inline error shown under the control; it replaces the hint.
   error?: string;
   className?: string;
-  // Exactly one control (Input or Select). Field links it to the label,
-  // the hint and the error.
   children: ReactElement<ControlProps>;
 }
 
