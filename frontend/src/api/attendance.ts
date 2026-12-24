@@ -20,3 +20,17 @@ export interface NoAttendanceToday {
 }
 
 export type AttendanceToday = AttendanceRecord | NoAttendanceToday;
+
+export type TeamAttendanceStatus = 'not_checked_in' | 'checked_in' | 'checked_out';
+
+// One employee of GET /api/attendance (Manager: own team, HR Admin: every
+// active employee), with or without a record on that day, ordered by name.
+export interface TeamAttendanceItem {
+  userId: number;
+  fullName: string;
+  departmentName: string;
+  checkInTime: string | null;
+  checkOutTime: string | null;
+  workingHours: number | null;
+  status: TeamAttendanceStatus;
+}

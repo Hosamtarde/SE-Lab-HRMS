@@ -50,7 +50,10 @@ describe('Landing page', () => {
     storeSession();
     renderApp('/');
 
-    screen.getByRole('heading', { level: 1, name: 'Dashboard' });
+    screen.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening), / });
+    expect(screen.getByRole('link', { name: 'Dashboard' }).getAttribute('aria-current')).toBe(
+      'page',
+    );
     screen.getByRole('navigation', { name: 'Main navigation' });
     expect(screen.queryByRole('heading', { name: LANDING_TITLE })).toBeNull();
   });

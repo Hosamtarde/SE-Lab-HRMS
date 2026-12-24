@@ -5,7 +5,12 @@ import { App } from '../App';
 import type { Role } from '../auth/AuthContext';
 
 const DATE = '2026-03-10';
-const NONE = { attendanceDate: DATE, checkInTime: null, checkOutTime: null, workingHours: null };
+const NONE = {
+  attendanceDate: DATE,
+  checkInTime: null,
+  checkOutTime: null,
+  workingHours: null,
+};
 const CHECKED_IN = {
   attendanceId: 5,
   attendanceDate: DATE,
@@ -13,8 +18,11 @@ const CHECKED_IN = {
   checkOutTime: null,
   workingHours: null,
 };
-// 08:30:15 to 16:45:40 is 8 h 15 min 25 s, 8.26 hours.
-const CHECKED_OUT = { ...CHECKED_IN, checkOutTime: '16:45:40', workingHours: 8.26 };
+const CHECKED_OUT = {
+  ...CHECKED_IN,
+  checkOutTime: '16:45:40',
+  workingHours: 8.26,
+};
 
 const HOURS_LABEL = /Hours worked today/;
 
@@ -22,15 +30,13 @@ type Reply = () => Response | Promise<Response>;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
-// Never answers, so a request stays loading.
 const pending: Reply = () => new Promise<Response>(() => {});
 
 const fetchMock = vi.fn<typeof fetch>();
 let replies: Record<string, Reply>;
-// Replies for GET /api/attendance/today, one per call; the last one repeats.
 let todayReplies: Reply[];
 
-function renderPage(role: Role = 'Employee') {
+function renderPage(role: Role = 'Employee', path = '/attendance') {
   localStorage.setItem('token', 'abc123');
   localStorage.setItem(
     'user',
@@ -43,7 +49,7 @@ function renderPage(role: Role = 'Employee') {
     }),
   );
   render(
-    <MemoryRouter initialEntries={['/attendance']}>
+    <MemoryRouter initialEntries={[path]}>
       <App />
     </MemoryRouter>,
   );
@@ -53,13 +59,17 @@ const todayPanel = () =>
   screen.getByRole('heading', { name: 'Today' }).closest('section') as HTMLElement;
 
 const callsTo = (method: string, url: string) =>
-  fetchMock.mock.calls.filter(([callUrl, init]) => (init?.method ?? 'GET') === method && callUrl === url);
+  fetchMock.mock.calls.filter(
+    ([callUrl, init]) => (init?.method ?? 'GET') === method && callUrl === url,
+  );
 
 describe('AttendancePage', () => {
   beforeEach(() => {
     todayReplies = [() => json(NONE)];
     replies = {
-      'GET /api/attendance/today': () => (todayReplies.length > 1 ? todayReplies.shift()! : todayReplies[0])(),
+      'GET /api/attendance/today': () =>
+        (todayReplies.length > 1 ? todayReplies.shift()! : todayReplies[0])(),
+      [`GET /api/attendance?date=${DATE}`]: () => json([]),
     };
     fetchMock.mockReset();
     fetchMock.mockImplementation(async (url, init) => replies[`${init?.method ?? 'GET'} ${url}`]());
@@ -154,8 +164,7 @@ describe('AttendancePage', () => {
     });
 
     it('appears on the card right after checking out', async () => {
-      replies['POST /api/attendance/check-out'] = () =>
-        json({ ...CHECKED_OUT, workingHours: 7.5 });
+      replies['POST /api/attendance/check-out'] = () => json({ ...CHECKED_OUT, workingHours: 7.5 });
       todayReplies = [() => json(CHECKED_IN), () => json({ ...CHECKED_OUT, workingHours: 7.5 })];
       renderPage();
 
@@ -188,9 +197,21 @@ describe('AttendancePage', () => {
     within(todayPanel()).getByText('Checked in at 08:30');
     within(todayPanel()).getByRole('button', { name: 'Check out' });
 
-    // No body: the user and the time come from the server.
     const [[, init]] = callsTo('POST', '/api/attendance/check-in');
     expect(init?.body).toBeUndefined();
+    expect(callsTo('GET', '/api/attendance/today')).toHaveLength(2);
+  });
+
+  it('keeps the answer of the check-in when reading the card again fails', async () => {
+    replies['POST /api/attendance/check-in'] = () => json(CHECKED_IN, 201);
+    todayReplies = [() => json(NONE), () => json({ message: 'Server error' }, 500)];
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Check in' }));
+
+    await screen.findByText('Checked in at 08:30.');
+    within(todayPanel()).getByText('Checked in at 08:30');
+    within(todayPanel()).getByRole('button', { name: 'Check out' });
     expect(callsTo('GET', '/api/attendance/today')).toHaveLength(2);
   });
 
@@ -210,7 +231,14 @@ describe('AttendancePage', () => {
   describe('a 409 from the server (for example the page is open in two tabs)', () => {
     it('on check-in shows the message and reloads the card', async () => {
       replies['POST /api/attendance/check-in'] = () =>
-        json({ statusCode: 409, message: 'You have already checked in today', error: 'Conflict' }, 409);
+        json(
+          {
+            statusCode: 409,
+            message: 'You have already checked in today',
+            error: 'Conflict',
+          },
+          409,
+        );
       todayReplies = [() => json(NONE), () => json(CHECKED_IN)];
       renderPage();
 
@@ -227,7 +255,14 @@ describe('AttendancePage', () => {
 
     it('on check-out shows the message and reloads the card', async () => {
       replies['POST /api/attendance/check-out'] = () =>
-        json({ statusCode: 409, message: 'You have already checked out today', error: 'Conflict' }, 409);
+        json(
+          {
+            statusCode: 409,
+            message: 'You have already checked out today',
+            error: 'Conflict',
+          },
+          409,
+        );
       todayReplies = [() => json(CHECKED_IN), () => json(CHECKED_OUT)];
       renderPage('HR Admin');
 
@@ -257,6 +292,33 @@ describe('AttendancePage', () => {
     within(todayPanel()).getByRole('button', { name: 'Check in' });
   });
 
+  it('draws the workday ribbon once checked in and puts the action in the card header', async () => {
+    todayReplies = [() => json(CHECKED_IN)];
+    renderPage();
+
+    await screen.findByText('Checked in at 08:30');
+    const panel = todayPanel();
+    within(panel).getByRole('img', { name: 'Working since 08:30' });
+    expect(
+      within(panel).getByRole('button', { name: 'Check out' }).closest('header'),
+    ).not.toBeNull();
+  });
+
+  it('draws the finished day and no ribbon before the check-in', async () => {
+    todayReplies = [() => json(NONE)];
+    renderPage('Manager');
+    await screen.findByText('Not checked in');
+    expect(within(todayPanel()).queryByRole('img')).toBeNull();
+
+    replies['POST /api/attendance/check-in'] = () => json(CHECKED_OUT, 201);
+    todayReplies = [() => json(CHECKED_OUT)];
+    fireEvent.click(within(todayPanel()).getByRole('button', { name: 'Check in' }));
+
+    await within(todayPanel()).findByRole('img', {
+      name: 'Worked from 08:30 to 16:45',
+    });
+  });
+
   it('shows an error state with a retry when today cannot be loaded', async () => {
     todayReplies = [
       () => json({ statusCode: 500, message: 'Internal server error' }, 500),
@@ -272,5 +334,42 @@ describe('AttendancePage', () => {
 
     await screen.findByText('Not checked in');
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  describe('team attendance', () => {
+    const teamCalls = () =>
+      fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/api/attendance?'));
+
+    it('is not shown to an Employee, who never calls the team endpoint', async () => {
+      renderPage('Employee');
+
+      await screen.findByText('Not checked in');
+      expect(screen.queryByRole('heading', { name: 'Team attendance' })).toBeNull();
+      expect(teamCalls()).toHaveLength(0);
+    });
+
+    it.each<[Role, string]>([
+      ['Manager', 'The employees you manage'],
+      ['HR Admin', 'Every active employee'],
+    ])('is shown to %s below the personal card for the server date', async (role, description) => {
+      renderPage(role);
+
+      const heading = await screen.findByRole('heading', { name: 'Team attendance' });
+      const panel = heading.closest('section') as HTMLElement;
+      within(panel).getByText(description);
+      expect(
+        todayPanel().compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(teamCalls()[0][0]).toBe(`/api/attendance?date=${DATE}`);
+    });
+
+    it('scrolls to the panel when opened from the dashboard', async () => {
+      const scrollIntoView = vi.fn();
+      Element.prototype.scrollIntoView = scrollIntoView;
+      renderPage('Manager', '/attendance#team-attendance');
+
+      await screen.findByRole('heading', { name: 'Team attendance' });
+      expect(scrollIntoView).toHaveBeenCalled();
+    });
   });
 });
