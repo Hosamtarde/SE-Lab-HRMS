@@ -2,19 +2,30 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  NotFoundException,
 } from '@nestjs/common';
-import { AttendanceRecordResponse, AttendanceToday } from './attendance.types';
+import { AuthenticatedUser } from '../auth/auth.types';
+import { Role } from '../common/enums/role.enum';
+import {
+  AttendanceRecordResponse,
+  AttendanceToday,
+  TeamAttendanceItem,
+  TeamAttendanceStatus,
+} from './attendance.types';
 import { Clock } from './clock';
 import { AttendanceRecord } from './entities/attendance-record.entity';
 import {
   AttendanceRepository,
   isDuplicateRecordError,
+  TeamAttendanceRow,
 } from './repositories/attendance.repository';
 import { calculateWorkingHours } from './working-hours';
+import { TeamAttendanceQueryDto } from './dto/team-attendance-query.dto';
 
 const ALREADY_CHECKED_IN = 'You have already checked in today';
 const NOT_CHECKED_IN = 'You must check in before you check out';
 const ALREADY_CHECKED_OUT = 'You have already checked out today';
+const EMPLOYEE_NOT_FOUND = 'Employee not found';
 const CHECK_OUT_NOT_LATER =
   'The check-out time must be later than the check-in time';
 
@@ -31,6 +42,25 @@ function toResponse({
     checkInTime,
     checkOutTime,
     workingHours: workingHours ?? null,
+  };
+}
+
+function teamStatusOf(row: TeamAttendanceRow): TeamAttendanceStatus {
+  if (row.checkOutTime) {
+    return 'checked_out';
+  }
+  return row.checkInTime ? 'checked_in' : 'not_checked_in';
+}
+
+function toTeamItem(row: TeamAttendanceRow): TeamAttendanceItem {
+  return {
+    userId: Number(row.userId),
+    fullName: `${row.firstName} ${row.lastName}`,
+    departmentName: row.departmentName,
+    checkInTime: row.checkInTime,
+    checkOutTime: row.checkOutTime,
+    workingHours: row.workingHours === null ? null : Number(row.workingHours),
+    status: teamStatusOf(row),
   };
 }
 
@@ -105,5 +135,25 @@ export class AttendanceService {
       };
     }
     return toResponse(record);
+  }
+
+  // BR-14: the HR Admin sees every active employee, a Manager only the team.
+  // An employee outside that scope answers 404, so their existence is not
+  // revealed.
+  async findTeam(
+    user: AuthenticatedUser,
+    query: TeamAttendanceQueryDto,
+  ): Promise<TeamAttendanceItem[]> {
+    const managerId = user.role === Role.HRAdmin ? null : user.userId;
+    const date = query.date ?? this.clock.now().date;
+    const rows = await this.attendance.findTeamOfDay(
+      managerId,
+      date,
+      query.userId,
+    );
+    if (query.userId !== undefined && rows.length === 0) {
+      throw new NotFoundException(EMPLOYEE_NOT_FOUND);
+    }
+    return rows.map(toTeamItem);
   }
 }

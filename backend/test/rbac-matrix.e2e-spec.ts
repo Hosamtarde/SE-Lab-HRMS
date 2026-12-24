@@ -8,6 +8,7 @@ import { Role } from '../src/common/enums/role.enum';
 import { EmployeeResponse } from '../src/employees/employees.service';
 import { Department } from '../src/employees/entities/department.entity';
 import { Notification } from '../src/notifications/entities/notification.entity';
+import { Payroll } from '../src/payroll/entities/payroll.entity';
 import { hasRequiredRole } from '../src/auth/role-hierarchy';
 import { RequestItem } from '../src/requests/requests.types';
 import {
@@ -81,6 +82,7 @@ describe('RBAC matrix of every endpoint (e2e)', () => {
   const sessions = {} as Record<Role, Session>;
   let departmentId: number;
   let emailCounter = 0;
+  let payslipCounter = 0;
 
   async function login(credentials: {
     email: string;
@@ -145,6 +147,23 @@ describe('RBAC matrix of every endpoint (e2e)', () => {
     return identifiers[0].notificationId as number;
   }
 
+  // An Unpaid payslip of the caller (the seeded employee for no token), each
+  // in a month of its own (BR-16).
+  async function payslipOf(caller: Caller): Promise<number> {
+    payslipCounter += 1;
+    const year = 2000 + Math.floor(payslipCounter / 12);
+    const month = String((payslipCounter % 12) + 1).padStart(2, '0');
+    const { identifiers } = await dataSource.manager.insert(Payroll, {
+      userId: sessions[caller === 'no token' ? Role.Employee : caller].userId,
+      salaryMonth: `${year}-${month}-01`,
+      basicSalary: 1000,
+      bonuses: 0,
+      deductions: 0,
+      netSalary: 1000,
+    });
+    return identifiers[0].payrollId as number;
+  }
+
   const seededEmployeeId = () => sessions[Role.Employee].userId;
 
   const decideEndpoints = (action: 'approve' | 'reject'): Endpoint[] =>
@@ -183,6 +202,13 @@ describe('RBAC matrix of every endpoint (e2e)', () => {
         now = { date: TODAY, time: '16:00:00' };
         return { path: '/api/attendance/check-out' };
       },
+    },
+    // Team attendance: a Manager sees the team, the HR Admin everyone (BR-14).
+    {
+      route: 'GET /api/attendance',
+      minRole: Role.Manager,
+      status: 200,
+      prepare: () => ({ path: `/api/attendance?date=${TODAY}` }),
     },
     // Dashboard: every role, scoped by the role (BR-13).
     {
@@ -272,6 +298,63 @@ describe('RBAC matrix of every endpoint (e2e)', () => {
     },
     ...decideEndpoints('approve'),
     ...decideEndpoints('reject'),
+    // Payroll: the HR Admin manages; every role reads its own (BR-18).
+    {
+      route: 'POST /api/payroll',
+      minRole: Role.HRAdmin,
+      status: 201,
+      prepare: async () => ({
+        path: '/api/payroll',
+        body: {
+          userId: await createEmployee(),
+          salaryMonth: '2026-11',
+          basicSalary: 3000,
+        },
+      }),
+    },
+    {
+      route: 'GET /api/payroll',
+      minRole: Role.HRAdmin,
+      status: 200,
+      prepare: () => ({ path: '/api/payroll' }),
+    },
+    {
+      route: 'GET /api/payroll/runs',
+      minRole: Role.HRAdmin,
+      status: 200,
+      prepare: () => ({ path: '/api/payroll/runs' }),
+    },
+    {
+      route: 'GET /api/payroll/me',
+      minRole: Role.Employee,
+      status: 200,
+      prepare: () => ({ path: '/api/payroll/me' }),
+    },
+    {
+      route: 'GET /api/payroll/:id',
+      minRole: Role.Employee,
+      status: 200,
+      prepare: async (caller) => ({
+        path: `/api/payroll/${await payslipOf(caller)}`,
+      }),
+    },
+    {
+      route: 'PATCH /api/payroll/:id',
+      minRole: Role.HRAdmin,
+      status: 200,
+      prepare: async () => ({
+        path: `/api/payroll/${await payslipOf(Role.Employee)}`,
+        body: { bonuses: 50 },
+      }),
+    },
+    {
+      route: 'PATCH /api/payroll/:id/pay',
+      minRole: Role.HRAdmin,
+      status: 200,
+      prepare: async () => ({
+        path: `/api/payroll/${await payslipOf(Role.Employee)}/pay`,
+      }),
+    },
     // Notifications: every role reads its own.
     {
       route: 'GET /api/notifications',
