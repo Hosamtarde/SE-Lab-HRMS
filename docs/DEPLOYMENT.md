@@ -101,7 +101,7 @@ to approve each deployment by hand.
 6. **GitHub**: create the `production` environment and set `RAILWAY_TOKEN` and `PUBLIC_URL`
    (see [Secrets and variables](#secrets-and-variables)).
 7. **First deployment**: Actions -> *Deploy* -> *Run workflow*. The backend runs the migrations and,
-   because `RUN_SEED=true`, the seed (departments and the three seed users).
+   because `RUN_SEED=true`, the seed (departments, the three seed users and their demo payslips).
 8. **After the first deployment**: set `RUN_SEED=false` on the backend (the seed is idempotent, but there
    is no reason to run it on every start), sign in with the HR Admin seed account and check the dashboard.
 

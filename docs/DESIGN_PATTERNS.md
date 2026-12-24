@@ -6,13 +6,13 @@ the code. Every class, file and test named here exists in the repository.
 ## Layered architecture
 
 The backend is a NestJS application with one module per domain: `auth`, `employees`, `attendance`,
-`requests`, `notifications` and `dashboard` (all under `backend/src/`, wired together in
+`requests`, `notifications`, `dashboard` and `payroll` (all under `backend/src/`, wired together in
 `backend/src/app.module.ts`). Inside each module the code is split into three layers:
 
 | Layer | Responsibility | Example |
 |-------|----------------|---------|
 | Controller | HTTP only: route, guards, DTO validation, status code. No business rules. | `backend/src/requests/requests.controller.ts` |
-| Service | Business rules (BR-01 to BR-13) and the error to answer (400/403/404/409). | `backend/src/requests/requests.service.ts` |
+| Service | Business rules (BR-01 to BR-18) and the error to answer (400/403/404/409). | `backend/src/requests/requests.service.ts` |
 | Repository | Database access with TypeORM. No HTTP and no business decisions. | `backend/src/requests/repositories/leave-requests.repository.ts` |
 
 A request always flows Controller -> Service -> Repository -> MySQL. The reasons are:
@@ -34,12 +34,13 @@ Each repository class wraps one or more TypeORM `Repository<Entity>` objects (in
 |------------------|------|--------|---------|
 | `EmployeesRepository` | `backend/src/employees/repositories/employees.repository.ts` | `users`, `employee_profiles` | `EmployeesService` (`backend/src/employees/employees.service.ts`) |
 | `DepartmentsRepository` | `backend/src/employees/repositories/departments.repository.ts` | `departments` | `EmployeesService` |
-| `AttendanceRepository` | `backend/src/attendance/repositories/attendance.repository.ts` | `attendance_records` | `AttendanceService` (`backend/src/attendance/attendance.service.ts`) |
+| `AttendanceRepository` | `backend/src/attendance/repositories/attendance.repository.ts` | `attendance_records`; `users`, `employee_profiles`, `departments` (read only, for the team attendance) | `AttendanceService` (`backend/src/attendance/attendance.service.ts`) |
 | `LeaveRequestsRepository` | `backend/src/requests/repositories/leave-requests.repository.ts` | `leave_requests` | `RequestsService` (`backend/src/requests/requests.service.ts`) |
 | `LoanRequestsRepository` | `backend/src/requests/repositories/loan-requests.repository.ts` | `loan_requests` | `RequestsService` |
 | `PermissionRequestsRepository` | `backend/src/requests/repositories/permission-requests.repository.ts` | `permission_requests` | `RequestsService` |
 | `NotificationsRepository` | `backend/src/notifications/repositories/notifications.repository.ts` | `notifications` | `NotificationsService` (`backend/src/notifications/notifications.service.ts`) |
 | `DashboardRepository` | `backend/src/dashboard/repositories/dashboard.repository.ts` | `users`, `employee_profiles`, `attendance_records`, the three request tables (read only) | `DashboardService` (`backend/src/dashboard/dashboard.service.ts`) |
+| `PayrollRepository` (contract) and `TypeOrmPayrollRepository` | `backend/src/payroll/repositories/payroll.repository.ts`, `backend/src/payroll/repositories/typeorm-payroll.repository.ts` | `payrolls`; `users`, `employee_profiles`, `departments` (read only) | `PayrollService` (`backend/src/payroll/payroll.service.ts`) |
 
 Supporting details:
 
@@ -50,6 +51,11 @@ Supporting details:
 - The three request repositories implement the interface `ReviewableRequests<T>`
   (`backend/src/requests/requests.types.ts`). `RequestsService.applyDecision` is written once
   against this interface and works for leave, loan and permission requests.
+- `PayrollService` depends on the abstract class `PayrollRepository`, which lists the queries
+  in domain words (`isActiveEmployee`, `create`, `findById`, `findMany`, `summarizeRuns`,
+  `updateAmountsIfUnpaid`, `markPaidIfUnpaid`). `PayrollModule` binds it to the TypeORM implementation with
+  `{ provide: PayrollRepository, useClass: TypeOrmPayrollRepository }`, so the service never sees
+  TypeORM and its unit test passes a plain object with the same methods.
 - `EmployeesService` uses TypeORM's `DataSource` only to open a transaction
   (`dataSource.transaction(...)`); the writes inside the transaction still go through
   `EmployeesRepository` (`createUser`, `createProfile`, `updateUser`, `updateProfile`), which take
@@ -67,8 +73,9 @@ Supporting details:
 - **Race conditions are handled in one place.** `updateStatusIfPending` runs one conditional
   `UPDATE ... WHERE request_status = 'Pending'` and returns `false` when another reviewer was first;
   `AttendanceRepository.setCheckOut` writes only while `check_out_time IS NULL`;
-  `EmployeesRepository.deactivateUser` changes only an active user. The services turn a `false`
-  into a 409.
+  `EmployeesRepository.deactivateUser` changes only an active user;
+  `PayrollRepository.updateAmountsIfUnpaid` and `markPaidIfUnpaid` write only while
+  `payment_status = 'Unpaid'` (BR-17). The services turn a `false` into a 409.
 - **Sensitive columns are never read by accident.** `EmployeesRepository` selects users through
   `PROFILE_SELECT`, which does not contain `password`.
 - **Services can be unit tested without a database**, because a repository is a plain class that
@@ -143,14 +150,17 @@ entities. `TypeOrmRepository` in the diagram stands for TypeORM's `Repository<Le
   `Test.createTestingModule` and replaces the repository with `{ provide: XRepository, useValue: mock }`:
   `backend/src/requests/requests.service.spec.ts`, `backend/src/attendance/attendance.service.spec.ts`,
   `backend/src/employees/employees.service.spec.ts`, `backend/src/notifications/notifications.service.spec.ts`,
-  `backend/src/dashboard/dashboard.service.spec.ts`, `backend/src/auth/auth.service.spec.ts`.
+  `backend/src/dashboard/dashboard.service.spec.ts`, `backend/src/auth/auth.service.spec.ts`,
+  `backend/src/payroll/payroll.service.spec.ts` (which builds the service with a mocked
+  `PayrollRepository` object).
 - **Repositories with a mocked TypeORM repository (unit).** These check the exact queries and the
   edge cases: `backend/src/requests/repositories/request-repositories.spec.ts` (including
   "changes the status only while it is still Pending" and "returns false when another reviewer was
   first"), `backend/src/attendance/repositories/attendance.repository.spec.ts`,
   `backend/src/employees/repositories/employees.repository.spec.ts` (also covers
   `DepartmentsRepository`), `backend/src/notifications/repositories/notifications.repository.spec.ts`,
-  `backend/src/dashboard/repositories/dashboard.repository.spec.ts`.
+  `backend/src/dashboard/repositories/dashboard.repository.spec.ts`,
+  `backend/src/payroll/repositories/typeorm-payroll.repository.spec.ts`.
 - **Against the real database (integration).** The `backend/test/*.e2e-spec.ts` files call the
   endpoints over HTTP against the `hrms_test` MySQL database and check the stored rows, for example
   `backend/test/requests-review.e2e-spec.ts` and `backend/test/attendance-duplicates.e2e-spec.ts`
@@ -271,6 +281,28 @@ sequenceDiagram
 
 The "listener fails but the decision still succeeds" case is covered by the listener unit test; no
 integration test forces a database failure.
+
+### Payslip notifications
+
+Payroll uses the same mechanism. After a payslip is saved, `PayrollService.create` publishes
+`PAYSLIP_ISSUED` and `PayrollService.pay` publishes `PAYSLIP_PAID`, both with a `PayslipEvent`
+(`payrollId`, `employeeId`, `salaryMonth`), through `emitAsync`. `PayslipListener` creates the
+notification "Payslip issued" or "Payslip paid" with `notificationType: 'payroll'`; the message
+names only the month, never an amount. Like `RequestDecidedListener`, it logs a failure and never
+rethrows. A 400, 404 or 409 throws before the event is published.
+
+| Part | Class / constant | File |
+|------|------------------|------|
+| Event | `PayslipEvent`, event names `PAYSLIP_ISSUED = 'payslip.issued'` and `PAYSLIP_PAID = 'payslip.paid'` | `backend/src/common/events/payslip.event.ts` |
+| Publisher (subject) | `PayrollService.create` and `PayrollService.pay` | `backend/src/payroll/payroll.service.ts` |
+| Observer (listener) | `PayslipListener.handleIssued` and `handlePaid` with `@OnEvent` | `backend/src/notifications/payslip.listener.ts` |
+| Registration | `PayslipListener` in the `providers` of `NotificationsModule` | `backend/src/notifications/notifications.module.ts` |
+
+Tests: `backend/src/payroll/payroll.service.spec.ts` checks that each event is published with the
+payslip on success and never on an error; `backend/src/notifications/payslip.listener.spec.ts` checks
+the texts and the logged failure; `backend/test/payroll.e2e-spec.ts` checks that issuing and paying
+each store one notification for the employee and that paying or editing a Paid payslip again
+stores no further notification.
 
 ## Other patterns in the code
 

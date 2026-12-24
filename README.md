@@ -13,7 +13,7 @@ Instructor: Hazem Amayreh
 ## Description
 A web-based HRMS for small and medium-sized enterprises. Main functions:
 Authentication and RBAC, Employee and Department Management, Attendance Tracking,
-Requests Workflow, and Dashboard.
+Requests Workflow, Payroll (monthly payslips), and Dashboard.
 
 ## Tech Stack
 NestJS, React, MySQL (TypeORM), Docker, JWT, Jest, Postman.
