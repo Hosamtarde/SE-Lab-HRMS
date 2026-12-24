@@ -334,8 +334,12 @@ created only by the migrations in `backend/src/database/migrations/` (`CreateCor
 `backend/src/database/seeds/01-core.seed.ts` adds the four departments (Human Resources,
 Information Technology, Finance, Sales) and three users (HR Admin, Manager, Employee) from
 environment variables, and `02-payroll.seed.ts` adds demo payslips for these three users for
-September to November 2026 (two months Paid, one Unpaid). The seeds are idempotent: they add only
-missing rows and never change existing ones.
+September to November 2026 (two months Paid, one Unpaid). The optional demo seed
+`03-demo.seed.ts` runs only when `RUN_DEMO_SEED=true`; it adds 14 demo employees (16 active
+employees with the three seed users, and one inactive), two weeks of attendance, requests,
+notifications, and payslips for the last three full months, all dated relative to the day it
+runs. Only the three seed users can log in. The seeds are idempotent: they add only missing
+rows and never change existing ones.
 
 #### 3.1.1 Entity Relationship Diagram
 
