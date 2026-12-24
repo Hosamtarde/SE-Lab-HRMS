@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Check, CircleCheck, Inbox, X } from 'lucide-react';
+import { Inbox } from 'lucide-react';
 import {
   approveRequest,
   listPendingRequests,
@@ -10,19 +10,23 @@ import {
 } from '../api/requests';
 import { ErrorMessage } from '../components/ErrorMessage';
 import { PageHeader } from '../components/layout/PageHeader';
-import { Loading } from '../components/Loading';
-import { Badge, Button, EmptyState, ErrorState, Panel, type BadgeTone } from '../components/ui';
+import {
+  Badge,
+  Button,
+  DataTable,
+  EmptyState,
+  ErrorState,
+  Notice,
+  Panel,
+  PersonCell,
+  SkeletonRows,
+  type Column,
+} from '../components/ui';
 
 const TYPE_LABELS: Record<RequestType, string> = {
   leave: 'Leave',
   loan: 'Loan',
   permission: 'Permission',
-};
-
-const TYPE_TONES: Record<RequestType, BadgeTone> = {
-  leave: 'brand',
-  loan: 'info',
-  permission: 'neutral',
 };
 
 const ACTIONS: Record<Decision, typeof approveRequest> = {
@@ -35,12 +39,8 @@ const DONE_LABELS: Record<Decision, string> = {
   reject: 'rejected',
 };
 
-const COLUMNS = ['Type', 'Employee', 'Details', 'Submitted', 'Actions'];
-
-// The id is unique only together with the type.
 const keyOf = (item: PendingRequestItem) => `${item.type}-${item.id}`;
 
-// YYYY-MM-DD read as a local day, so the date never moves with the timezone.
 function shortDate(date: string): string {
   const [year, month, day] = date.split('-').map(Number);
   return new Date(year, month - 1, day).toLocaleDateString('en-GB', {
@@ -94,76 +94,97 @@ interface PendingTableProps {
 }
 
 function PendingTable({ requests, busy, onDecide }: PendingTableProps) {
+  const columns: Column<PendingRequestItem>[] = [
+    {
+      key: 'employee',
+      header: 'Employee',
+      mobile: 'primary',
+      cell: (item) => <PersonCell name={item.employeeName} />,
+    },
+    {
+      key: 'request',
+      header: 'Request',
+      mobile: 'meta',
+      cell: (item) => (
+        <span className="block">
+          <span className="block font-medium text-ink-900">{TYPE_LABELS[item.type]}</span>
+          <span className="block text-xs text-ink-600">#{item.id}</span>
+        </span>
+      ),
+    },
+    {
+      key: 'details',
+      header: 'Details',
+      cell: (item) => (
+        <span className="block max-w-sm">
+          <span className="block text-ink-800">{detailsOf(item)}</span>
+          {item.details.reason && (
+            <span className="mt-0.5 block break-words text-sm text-ink-600">
+              {item.details.reason}
+            </span>
+          )}
+        </span>
+      ),
+    },
+    {
+      key: 'submitted',
+      header: 'Submitted',
+      cell: (item) => (
+        <span className="tabular whitespace-nowrap text-ink-600">
+          {submittedOn(item.createdAt)}
+        </span>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      mobile: 'aside',
+      cell: () => (
+        <Badge tone="warning" dot>
+          Pending
+        </Badge>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'end',
+      mobile: 'footer',
+      cell: (item) => {
+        const key = keyOf(item);
+        const label = `${TYPE_LABELS[item.type].toLowerCase()} request from ${item.employeeName}`;
+        return (
+          <span className="flex items-center gap-1.5 md:justify-end">
+            <Button
+              size="sm"
+              variant="dangerOutline"
+              aria-label={`Reject ${label}`}
+              loading={busy?.key === key && busy.decision === 'reject'}
+              disabled={busy !== null}
+              onClick={() => onDecide(item, 'reject')}
+            >
+              Reject
+            </Button>
+            <Button
+              size="sm"
+              aria-label={`Approve ${label}`}
+              loading={busy?.key === key && busy.decision === 'approve'}
+              disabled={busy !== null}
+              onClick={() => onDecide(item, 'approve')}
+            >
+              Approve
+            </Button>
+          </span>
+        );
+      },
+    },
+  ];
+
   return (
-    // The table scrolls inside this box on small screens, never the whole page.
-    <div className="overflow-x-auto rounded-control border border-ink-200">
-      <table className="w-full min-w-[760px] border-collapse text-left text-sm">
-        <thead className="bg-ink-50 text-xs font-semibold uppercase tracking-wide text-ink-600">
-          <tr>
-            {COLUMNS.map((column) => (
-              <th key={column} scope="col" className="px-4 py-3">
-                {column}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-ink-100 text-ink-900">
-          {requests.map((item) => {
-            const key = keyOf(item);
-            const label = `${TYPE_LABELS[item.type].toLowerCase()} request from ${item.employeeName}`;
-            return (
-              <tr key={key} className="hover:bg-ink-50">
-                <td className="px-4 py-3">
-                  <Badge tone={TYPE_TONES[item.type]}>{TYPE_LABELS[item.type]}</Badge>
-                </td>
-                <th scope="row" className="whitespace-nowrap px-4 py-3 font-medium">
-                  {item.employeeName}
-                </th>
-                <td className="px-4 py-3">
-                  <p>{detailsOf(item)}</p>
-                  {item.details.reason && (
-                    <p className="mt-0.5 break-words text-ink-600">{item.details.reason}</p>
-                  )}
-                </td>
-                <td className="whitespace-nowrap px-4 py-3 text-ink-700">
-                  {submittedOn(item.createdAt)}
-                </td>
-                <td className="px-4 py-3">
-                  <div className="flex gap-2">
-                    <Button
-                      size="sm"
-                      icon={Check}
-                      aria-label={`Approve ${label}`}
-                      loading={busy?.key === key && busy.decision === 'approve'}
-                      disabled={busy !== null}
-                      onClick={() => onDecide(item, 'approve')}
-                    >
-                      Approve
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="dangerOutline"
-                      icon={X}
-                      aria-label={`Reject ${label}`}
-                      loading={busy?.key === key && busy.decision === 'reject'}
-                      disabled={busy !== null}
-                      onClick={() => onDecide(item, 'reject')}
-                    >
-                      Reject
-                    </Button>
-                  </div>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <DataTable columns={columns} rows={requests} rowKey={keyOf} caption="Requests to review" />
   );
 }
 
-// BR-11: a Manager reviews the requests of his or her team, the HR Admin those
-// of every employee.
 export function PendingRequestsPage() {
   const [requests, setRequests] = useState<PendingRequestItem[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -184,7 +205,6 @@ export function PendingRequestsPage() {
     [],
   );
 
-  // A retry shows the loading state again; the first load starts in it.
   const load = useCallback(() => {
     setLoading(true);
     setLoadError(null);
@@ -208,7 +228,6 @@ export function PendingRequestsPage() {
       );
     } catch (error) {
       setActionError(errorText(error));
-      // The request may have been processed by someone else: read the list again.
       void load();
     } finally {
       setBusy(null);
@@ -217,7 +236,7 @@ export function PendingRequestsPage() {
 
   let list;
   if (loading) {
-    list = <Loading />;
+    list = <SkeletonRows rows={3} />;
   } else if (loadError) {
     list = (
       <ErrorState
@@ -243,21 +262,14 @@ export function PendingRequestsPage() {
       <PageHeader title="Pending Requests" />
       <div className="flex flex-col gap-6">
         {actionError && <ErrorMessage message={actionError} />}
-        {success && (
-          <div
-            className="flex items-start gap-2.5 rounded-control border border-success-border bg-success-bg px-4 py-3 text-sm text-success"
-            role="status"
-          >
-            <CircleCheck className="mt-0.5 size-4 shrink-0" strokeWidth={2} aria-hidden="true" />
-            <span>{success}</span>
-          </div>
-        )}
+        {success && <Notice message={success} />}
         <Panel
           title="Requests to review"
-          description={
-            !loading && requests && requests.length > 0
-              ? `${requests.length} ${requests.length === 1 ? 'request' : 'requests'}, newest first`
-              : undefined
+          flush
+          footer={
+            !loading && requests && requests.length > 0 ? (
+              <p className="text-sm text-ink-600">{`${requests.length} ${requests.length === 1 ? 'request' : 'requests'}, newest first`}</p>
+            ) : undefined
           }
         >
           {list}

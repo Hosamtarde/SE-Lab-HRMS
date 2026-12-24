@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { ArrowLeft, CircleCheck, Save } from 'lucide-react';
+import { ArrowLeft, Save } from 'lucide-react';
 import { useParams } from 'react-router-dom';
 import { apiRequest } from '../api/client';
 import type {
@@ -12,7 +12,16 @@ import { ROLE_TONES } from '../components/employees/roleTones';
 import { ErrorMessage } from '../components/ErrorMessage';
 import { PageHeader } from '../components/layout/PageHeader';
 import { Loading } from '../components/Loading';
-import { Badge, Button, ButtonLink, ErrorState, Field, Panel, Select } from '../components/ui';
+import {
+  Badge,
+  Button,
+  ButtonLink,
+  ErrorState,
+  Field,
+  Notice,
+  Panel,
+  Select,
+} from '../components/ui';
 import { useApi } from '../hooks/useApi';
 
 interface FormValues {
@@ -59,7 +68,6 @@ export function EmployeeAssignmentPage() {
       </Panel>
     );
   } else {
-    // The key gives a fresh form, prefilled again, when another employee opens.
     content = <AssignmentForm key={employee.data.userId} employee={employee.data} />;
   }
 
@@ -80,12 +88,9 @@ function AssignmentForm({ employee }: { employee: EmployeeDetails }) {
   const [serverError, setServerError] = useState<string | null>(null);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-
-  // Nobody manages themself, except the HR Admin at the top of the hierarchy.
   const managerOptions = (managers.data ?? []).filter(
     (manager) => manager.userId !== employee.userId || employee.role === 'HR Admin',
   );
-  // A manager who is no longer in the list (e.g. deactivated) must be replaced.
   const managerValue = managerOptions.some(({ userId }) => String(userId) === values.managerId)
     ? values.managerId
     : '';
@@ -135,15 +140,7 @@ function AssignmentForm({ employee }: { employee: EmployeeDetails }) {
   return (
     <form className="flex flex-col gap-6" onSubmit={handleSubmit} noValidate>
       {serverError && <ErrorMessage message={serverError} />}
-      {savedMessage && (
-        <div
-          className="flex items-start gap-2.5 rounded-control border border-success-border bg-success-bg px-4 py-3 text-sm text-success"
-          role="status"
-        >
-          <CircleCheck className="mt-0.5 size-4 shrink-0" strokeWidth={2} aria-hidden="true" />
-          <span>{savedMessage}</span>
-        </div>
-      )}
+      {savedMessage && <Notice message={savedMessage} />}
 
       <Panel title="Employee">
         <dl className="grid gap-4 text-sm sm:grid-cols-2">
@@ -172,7 +169,7 @@ function AssignmentForm({ employee }: { employee: EmployeeDetails }) {
         title="Department and manager"
         description="Every employee belongs to one department and has one manager."
       >
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
           <div className="flex flex-col gap-2">
             <Field label="Department" error={fieldErrors.departmentId}>
               <Select

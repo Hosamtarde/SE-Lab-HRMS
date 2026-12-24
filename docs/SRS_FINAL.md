@@ -13,7 +13,9 @@ Palestine Polytechnic University (PPU) - Course: LAB SE (Software Engineering) -
 This is the final version of the SRS submitted in Phase 2 (`Phase 2_Lab_SE_HRMS.pdf` in the
 repository root). It keeps the section structure and the requirement IDs (FR-01 to FR-13, BR-01 to
 BR-13, NFR-01 to NFR-07, US-01 to US-13, UC-01 to UC-06) and describes the system as it is
-implemented. What changed compared with Phase 2 is listed in section 6.
+implemented. Team attendance and payroll were added after Phase 2 with the next free IDs (FR-14 to
+FR-17, BR-14 to BR-18, US-14 to US-17, UC-07 and UC-08). What changed compared with Phase 2 is
+listed in section 6.
 
 Related documents: [API.md](API.md) (API guide), [openapi.json](openapi.json) (exported OpenAPI
 document), [TESTING.md](TESTING.md), [DOCKER.md](DOCKER.md), [DESIGN_PATTERNS.md](DESIGN_PATTERNS.md).
@@ -38,6 +40,8 @@ Employee, Manager, or HR Admin. The HR Admin manages employees and links them to
 managers, employees check in and out every day, employees send leave, loan, and permission
 requests, managers approve or reject them, the employee receives an in-app notification of the
 decision, and every user sees a dashboard of today's attendance and requests, scoped by role.
+Managers see the attendance of their team for any day, the HR Admin issues a monthly payslip for
+each employee and marks it as paid, and every user sees their own payslips.
 
 ## 2. Software Requirements Specification (SRS) Core Components
 
@@ -48,28 +52,36 @@ decision, and every user sees a dashboard of today's attendance and requests, sc
 - Authentication and RBAC: secure JWT login with three roles (Employee, Manager, HR Admin).
 - Employee and department management: the HR Admin adds, lists, views, updates, and deactivates
   employees and links them to departments and managers. Departments are listed from seed data.
-- Attendance tracking: daily check-in/check-out at the server time, duplicate prevention, and
-  automatic working-hour calculation.
+- Attendance tracking: daily check-in/check-out at the server time, duplicate prevention,
+  automatic working-hour calculation, and the attendance of a day for the employees of a Manager's
+  team (HR Admin: every active employee).
 - Requests workflow: employees submit leave, loan, or permission requests and list their own
   requests; managers list, approve or reject the Pending requests of their team; the employee is
   notified inside the system.
 - Dashboard: role-based summary of today's attendance and of requests.
+- Payroll: the HR Admin issues one payslip per employee and month (basic salary, bonuses and
+  deductions; the net salary is calculated by the system), changes it while it is Unpaid, and marks
+  it as paid; every user sees their own payslips; the employee is notified inside the system.
 
 #### 2.1.2 Out of Scope
 
-- Payroll, tasks, recruitment, performance evaluation, and reports.
+- Tasks, recruitment, performance evaluation, and reports.
+- Payroll beyond monthly payslips: tax and social-security calculation, a stored salary per
+  employee, loan installments, bank transfers, PDF payslips, and deleting payslips.
 - Creating or editing departments from the website (departments are added by seed data).
 - Self sign-up (accounts are created by the HR Admin; the first HR Admin account is created by the
   seed script).
 - Request types other than leave, loan, and permission.
 - Notifications by email or SMS (notifications are shown inside the system).
 - Biometric attendance devices and a native mobile app.
-- Deleting employees, requests, attendance records, or notifications (no delete endpoint exists).
+- Deleting employees, requests, attendance records, notifications, or payslips (no delete endpoint
+  exists).
 
 #### 2.1.3 Business Rules
 
-The Phase 2 SRS defines thirteen business rules; all thirteen are kept. The "Implemented in" column
-names the code that enforces each rule.
+The Phase 2 SRS defines thirteen business rules; all thirteen are kept. BR-14 to BR-18 were added
+for team attendance and payroll. The "Implemented in" column names the code that enforces each
+rule.
 
 | ID | Rule | Implemented in |
 |----|------|----------------|
@@ -86,6 +98,11 @@ names the code that enforces each rule.
 | BR-11 | Only a manager can approve or reject a request, only for employees of his or her team, and only while it is Pending. A processed request cannot be changed. | `RequestsService.decide` and `updateStatusIfPending` (conditional update). The HR Admin may process requests of every team. Nobody processes their own request. |
 | BR-12 | The employee is notified every time a request is approved or rejected. | `RequestDecidedEvent` and `RequestDecidedListener` (Observer, see [DESIGN_PATTERNS.md](DESIGN_PATTERNS.md)). |
 | BR-13 | The dashboard shows own data to an Employee, team data to a Manager, and all data to an HR Admin. | `DashboardService.getDashboard`; the scope comes from the role in the token. |
+| BR-14 | A Manager sees the attendance only of the active employees of his or her team (without the Manager); the HR Admin sees every active employee. An employee outside this scope is answered as not found. | `AttendanceService.findTeam` and `AttendanceRepository.findTeamOfDay` (the same team as the dashboard: `employee_profiles.manager_id`); 404. |
+| BR-15 | Money amounts (basic salary, bonuses, deductions) are zero or more, with at most 2 decimals and at most 99999999.99. They are stored as DECIMAL(12,2) and calculated in whole hundredths. The net salary is basic salary + bonuses - deductions; it is calculated by the system, cannot be typed in, and cannot be negative. | `backend/src/payroll/dto/payroll-rules.ts` (DTO validation), `netSalaryOf` in `backend/src/payroll/money.ts`, `PayrollService` (400); no DTO accepts a net salary. |
+| BR-16 | An employee has at most one payslip per month. | Unique index on `payrolls (user_id, salary_month)`; `PayrollService.create` answers 409. |
+| BR-17 | A paid payslip is locked: it cannot be changed or paid again. | `PayrollRepository.updateAmountsIfUnpaid` and `markPaidIfUnpaid` (conditional updates); 409. |
+| BR-18 | Only the HR Admin issues, lists, changes, and pays payslips. Every other user sees only his or her own payslips; another user's payslip is answered as not found. | `@Roles(Role.HRAdmin)` on `PayrollController`, `PayrollService.findOne`; 403 and 404. |
 
 ### 2.2 System Actors & Interaction Specifications
 
@@ -117,7 +134,10 @@ links of the user's role (`frontend/src/app/nav.ts`).
 |----------|:--------:|:-------:|:--------:|
 | Log in, check in / check out, see today's attendance, submit and list own requests, view and mark own notifications, view dashboard | Yes | Yes | Yes |
 | List Pending requests, approve or reject requests | No | Yes (own team) | Yes (every employee) |
+| See the attendance of a day for the team | No | Yes (own team) | Yes (every active employee) |
+| List and open own payslips | Yes | Yes | Yes |
 | Add, list, view, update, deactivate employees, link them to departments and managers, list departments and managers | No | No | Yes |
+| Issue, list, change, and pay the payslips of every employee, see the totals per month | No | No | Yes |
 
 ### 2.3 Functional Requirements (FR)
 
@@ -136,6 +156,10 @@ links of the user's role (`frontend/src/app/nav.ts`).
 | FR-11 | The system shall let a manager approve or reject a Pending request of an employee of the team. | Manager |
 | FR-12 | The system shall notify the employee when a request is approved or rejected, and the employee can see the notification. | Employee, Manager |
 | FR-13 | The system shall show a dashboard with today's attendance and the pending requests, according to the role. | Employee, Manager, HR Admin |
+| FR-14 | The system shall let a manager see the check-in time, check-out time, working hours, and status of every employee of the team for a chosen day. | Manager, HR Admin |
+| FR-15 | The system shall let the HR Admin issue a monthly payslip for an employee with the basic salary, bonuses, and deductions, shall calculate the net salary, and shall notify the employee. | HR Admin |
+| FR-16 | The system shall let the HR Admin list the payslips, see the totals per month, change an Unpaid payslip, and mark a payslip as paid, and shall notify the employee when it is paid. | HR Admin |
+| FR-17 | The system shall let every user see his or her own payslips. | Employee, Manager, HR Admin |
 
 Notes on the implemented behaviour:
 
@@ -161,9 +185,25 @@ Notes on the implemented behaviour:
   request outside a Manager's team answers 404, so its existence is not revealed. A request that is
   no longer Pending answers 409, also when two reviewers decide at the same moment.
 - FR-12: the notification is created in the system (no email or SMS) with a title such as "Leave
-  request approved". The user can list their notifications, see the unread count next to the
-  Notifications link, and mark a notification as read.
-- FR-13: see section 3.3.3 for the dashboard contents per role.
+  request approved". The user can list their notifications, see the unread count on the notification
+  bell in the top bar (which also opens the latest notifications), and mark a notification as read.
+- FR-13: see section 3.3.4 for the dashboard contents per role.
+- FR-14: the day defaults to today from the server clock and cannot be in an invalid format (400).
+  Every employee in scope is listed, also without a record that day (status `not_checked_in`),
+  ordered by name; the list can be limited to one employee. The page shows it in a "Team attendance"
+  panel on the Attendance page, and the attendance cards of the Manager and HR Admin dashboards open
+  that panel.
+- FR-15: the month has the format YYYY-MM. The payslip is issued only for an active employee
+  (otherwise 404) and starts as Unpaid. The payroll run page issues the payslips of the chosen
+  employees one by one; an employee who already has a payslip for the month is skipped (409). The
+  employee gets the notification "Payslip issued".
+- FR-16: the payslip list can be filtered by month and department. The totals per month give the
+  number of payslips, how many are paid, and the sums of the basic salaries, bonuses, deductions, and
+  net salaries, newest month first. A change sends at least one amount and the system calculates the
+  net salary again. Marking a payslip as paid saves the time from the server clock and sends the
+  notification "Payslip paid".
+- FR-17: the own payslips are listed newest month first; the HR Admin also has own payslips. The
+  Employee dashboard shows the latest net pay.
 
 ### 2.4 Non-Functional Requirements (NFR)
 
@@ -199,14 +239,20 @@ The user stories are those of Phase 2. Changed acceptance details are marked "Fi
 | US-11 | As a manager, I want to approve or reject the requests of my team, so that they are handled quickly. | Given a Pending request of my team, when I approve or reject it, then the status changes and I am saved as the approver. Given the request was already processed, when I try again, then the system rejects it. |
 | US-12 | As an employee, I want to be notified about the decision on my request, so that I know the result. | Given my manager approves or rejects my request, when the status is saved, then I get a notification that I can see in my notifications list. Final: I also see the unread count and can mark a notification as read. |
 | US-13 | As a user, I want a dashboard of today's attendance and pending requests, so that I see the important information at a glance. | Given I am an Employee, when I open the dashboard, then I see my attendance of today and my requests per status. Given I am a Manager, then I see today's attendance counts and the Pending requests per type for my team. Given I am an HR Admin, then I see the same for all active employees. |
+| US-14 | As a manager, I want to see who of my team checked in and out on a day, so that I can follow the attendance of my team. | Given I am a Manager, when I open the team attendance, then I see every active employee of my team with the check-in, check-out, working hours, and status of today, also those who did not check in. Given I choose another day or one employee, then the list shows that day or that employee. Given I ask for an employee outside my team, then the system answers not found. Given I am an Employee, then I do not see the team attendance and the system rejects the call (403). |
+| US-15 | As an HR Admin, I want to issue the monthly payslips, so that every employee knows the salary of the month. | Given an active employee without a payslip for the month, when I enter the basic salary, bonuses, and deductions and issue the payslip, then it is saved as Unpaid with the net salary calculated by the system and the employee is notified. Given the employee already has a payslip for the month, when I issue it, then the system rejects it (409). Given a negative amount, more than 2 decimals, or deductions greater than the earnings, when I issue it, then the system rejects it (400). |
+| US-16 | As an HR Admin, I want to correct a payslip and mark it as paid, so that the payroll records are correct. | Given an Unpaid payslip, when I change its amounts, then the net salary is calculated again. Given an Unpaid payslip, when I mark it as paid, then it becomes Paid, the payment time is saved, and the employee is notified. Given a Paid payslip, when I try to change it or pay it again, then the system rejects it (409). |
+| US-17 | As an employee, I want to see my payslips, so that I know what I was paid. | Given I am logged in, when I open My payslips, then I see my payslips, newest month first, and can open each one. Given I open the payslip of another employee, then the system answers not found. |
 
 ### 2.6 Use Case Modeling & Specifications
 
 #### 2.6.1 Use Case Diagram
 
-The use cases are unchanged: Login, Manage Employees, Check In / Check Out, Submit Request,
-Approve / Reject Request, View Dashboard. The Manager inherits the use cases of the Employee, and
-the HR Admin inherits the use cases of the Manager.
+The use cases of Phase 2 are unchanged: Login, Manage Employees, Check In / Check Out, Submit
+Request, Approve / Reject Request, View Dashboard. Two use cases were added: View Team Attendance
+(Manager) and Manage Payroll (HR Admin), and View Dashboard now includes the own payslips for every
+actor. The Manager inherits the use cases of the Employee, and the HR Admin inherits the use cases
+of the Manager.
 
 #### 2.6.2 Use Case Specifications
 
@@ -221,13 +267,16 @@ postconditions are unchanged.
 | UC-04 Submit Request | As in Phase 2. 5a missing or invalid data (400). 5b leave end date before the start date (400). 5c leave start date or permission date in the past (400). 5d permission start time not earlier than the end time (400). |
 | UC-05 Approve / Reject Request | 1. The manager opens Pending Requests (`/requests/pending`). 2. Reviews the details. 3. Approves or rejects. 4. The system updates the status and saves the approver. 5. The system publishes a request-decided event and the listener creates the notification. 6. Confirmation. Alternatives: 3a already processed (409); 3b employee outside the team (404); 3c own request (403); 3d unknown request (404). |
 | UC-06 View Dashboard | As in Phase 2. 3a no data for today: the counts are 0 and the attendance status is "not checked in". |
+| UC-07 View Team Attendance | Actor: Manager (HR Admin for every active employee). Precondition: logged in. 1. The manager opens the Attendance page (`/attendance`) or a dashboard attendance card. 2. The system shows the "Team attendance" panel with today's attendance of every employee of the team. 3. The manager chooses another day or one employee. 4. The system shows the matching rows. Alternatives: 3a invalid day (400); 3b employee outside the team (404); 2a no employees in the team: an empty state. Postcondition: nothing is changed. |
+| UC-08 Manage Payroll | Actor: HR Admin. Precondition: logged in. 1. The HR Admin opens Payroll (`/payroll`) and starts a payroll run (`/payroll/run`). 2. Chooses the month and all active employees or one. 3. Enters the basic salary, bonuses, and deductions of each employee and reviews the net salary. 4. Confirms. 5. The system saves an Unpaid payslip per employee, publishes a payslip event, and the listener notifies the employee. 6. The HR Admin opens a payslip, changes its amounts, or marks it as paid after a confirmation; the employee is notified of the payment. Alternatives: 5a the employee already has a payslip for the month: skipped (409); 5b invalid amount or negative net salary (400); 6a payslip already paid: locked (409). Postcondition: the payslips are saved and the employees are notified. |
 
 ### 2.7 Requirements Traceability
 
 The Phase 2 matrix (FR -> US -> UC -> Jira ticket -> TC) is replaced by the table below, which
 links each requirement to the implemented endpoint(s), frontend page(s), and the test files that
 cover it. Test paths are relative to the repository root. `backend/test/system-flow.e2e-spec.ts`
-runs one working day through FR-01 to FR-13 end to end and is not repeated in every row.
+runs one working day through FR-01 to FR-13 end to end and is not repeated in every row; FR-14 to
+FR-17 are covered by their own files.
 
 #### 2.7.1 Functional requirements
 
@@ -246,6 +295,10 @@ runs one working day through FR-01 to FR-13 end to end and is not repeated in ev
 | FR-11 | US-11 / UC-05 | `GET /api/requests/pending`, `PATCH /api/requests/{type}/{id}/approve`, `PATCH /api/requests/{type}/{id}/reject` | `PendingRequestsPage` (`/requests/pending`) | `backend/src/requests/requests.service.spec.ts`, `backend/src/requests/requests.controller.spec.ts`, `backend/src/requests/repositories/request-repositories.spec.ts`, `backend/test/requests-review.e2e-spec.ts`, `frontend/src/pages/PendingRequestsPage.test.tsx` |
 | FR-12 | US-12 / UC-05 | `GET /api/notifications`, `GET /api/notifications/unread-count`, `PATCH /api/notifications/{id}/read` | `NotificationsPage` (`/notifications`), unread count in `Layout` | `backend/src/notifications/request-decided.listener.spec.ts`, `backend/src/notifications/notifications.service.spec.ts`, `backend/src/notifications/repositories/notifications.repository.spec.ts`, `backend/test/notifications.e2e-spec.ts`, `frontend/src/pages/NotificationsPage.test.tsx`, `frontend/src/hooks/useUnreadNotifications.test.tsx`, `frontend/src/components/Layout.test.tsx` |
 | FR-13 | US-13 / UC-06 | `GET /api/dashboard` | `HomePage` (`/`) | `backend/src/dashboard/dashboard.service.spec.ts`, `backend/src/dashboard/repositories/dashboard.repository.spec.ts`, `backend/test/dashboard.e2e-spec.ts`, `frontend/src/pages/HomePage.test.tsx` |
+| FR-14 | US-14 / UC-07 | `GET /api/attendance` | `AttendancePage` (`TeamAttendancePanel`), dashboard attendance cards in `HomePage` | `backend/src/attendance/attendance.service.spec.ts`, `backend/src/attendance/repositories/attendance.repository.spec.ts`, `backend/src/attendance/dto/team-attendance-query.dto.spec.ts`, `backend/test/attendance-team.e2e-spec.ts`, `frontend/src/components/attendance/TeamAttendancePanel.test.tsx`, `frontend/src/pages/AttendancePage.test.tsx`, `frontend/src/pages/HomePage.test.tsx` |
+| FR-15 | US-15 / UC-08 | `POST /api/payroll`, `GET /api/payroll?month=`, `GET /api/employees` | `PayrollRunWizardPage` (`/payroll/run`), `PayrollRunDetailPage` (`/payroll/runs/:month`) | `backend/src/payroll/payroll.service.spec.ts`, `backend/src/payroll/money.spec.ts`, `backend/src/payroll/dto/payroll-dtos.spec.ts`, `backend/src/notifications/payslip.listener.spec.ts`, `backend/test/payroll.e2e-spec.ts`, `frontend/src/pages/PayrollRunWizardPage.test.tsx`, `frontend/src/pages/PayrollRunDetailPage.test.tsx` |
+| FR-16 | US-16 / UC-08 | `GET /api/payroll`, `GET /api/payroll/runs`, `GET /api/payroll/{id}`, `PATCH /api/payroll/{id}`, `PATCH /api/payroll/{id}/pay` | `PayrollRunsPage` (`/payroll`), `AllPayslipsPage` (`/payroll/payslips`), `PayslipPage` (`/payroll/payslips/:id`) | `backend/src/payroll/payroll.service.spec.ts`, `backend/src/payroll/repositories/typeorm-payroll.repository.spec.ts`, `backend/src/notifications/payslip.listener.spec.ts`, `backend/test/payroll.e2e-spec.ts`, `frontend/src/pages/PayrollRunsPage.test.tsx`, `frontend/src/pages/AllPayslipsPage.test.tsx`, `frontend/src/pages/PayslipPage.test.tsx` |
+| FR-17 | US-17 / UC-06 | `GET /api/payroll/me`, `GET /api/payroll/{id}` | `MyPayslipsPage` (`/payroll/me`), `PayslipPage`, latest net pay card in `HomePage` | `backend/src/payroll/payroll.service.spec.ts`, `backend/test/payroll.e2e-spec.ts`, `frontend/src/pages/MyPayslipsPage.test.tsx`, `frontend/src/pages/PayslipPage.test.tsx`, `frontend/src/pages/HomePage.test.tsx` |
 
 #### 2.7.2 Business rules
 
@@ -264,17 +317,25 @@ runs one working day through FR-01 to FR-13 end to end and is not repeated in ev
 | BR-11 | `GET /api/requests/pending`, `PATCH /api/requests/{type}/{id}/approve`, `/reject` | `PendingRequestsPage` | `backend/src/requests/requests.service.spec.ts`, `backend/src/requests/repositories/request-repositories.spec.ts`, `backend/test/requests-review.e2e-spec.ts` |
 | BR-12 | `PATCH /api/requests/{type}/{id}/approve`, `/reject`, `GET /api/notifications` | `NotificationsPage` | `backend/src/requests/requests.service.spec.ts`, `backend/src/notifications/request-decided.listener.spec.ts`, `backend/test/notifications.e2e-spec.ts` |
 | BR-13 | `GET /api/dashboard` | `HomePage` | `backend/src/dashboard/dashboard.service.spec.ts`, `backend/test/dashboard.e2e-spec.ts`, `frontend/src/pages/HomePage.test.tsx` |
+| BR-14 | `GET /api/attendance` | `AttendancePage` (`TeamAttendancePanel`, Manager and HR Admin only) | `backend/src/attendance/attendance.service.spec.ts`, `backend/src/attendance/repositories/attendance.repository.spec.ts`, `backend/test/attendance-team.e2e-spec.ts`, `backend/test/rbac-matrix.e2e-spec.ts`, `frontend/src/pages/AttendancePage.test.tsx` |
+| BR-15 | `POST /api/payroll`, `PATCH /api/payroll/{id}` | `PayrollRunWizardPage`, `PayslipPage` | `backend/src/payroll/money.spec.ts`, `backend/src/payroll/dto/payroll-dtos.spec.ts`, `backend/src/payroll/payroll.service.spec.ts`, `backend/test/payroll.e2e-spec.ts`, `frontend/src/pages/PayrollRunWizardPage.test.tsx`, `frontend/src/pages/PayslipPage.test.tsx` |
+| BR-16 | `POST /api/payroll` | `PayrollRunWizardPage` | `backend/src/payroll/payroll.service.spec.ts`, `backend/test/payroll.e2e-spec.ts`, `backend/test/payroll-seed.e2e-spec.ts`, `frontend/src/pages/PayrollRunWizardPage.test.tsx` |
+| BR-17 | `PATCH /api/payroll/{id}`, `PATCH /api/payroll/{id}/pay` | `PayslipPage` | `backend/src/payroll/payroll.service.spec.ts`, `backend/src/payroll/repositories/typeorm-payroll.repository.spec.ts`, `backend/test/payroll.e2e-spec.ts`, `frontend/src/pages/PayslipPage.test.tsx` |
+| BR-18 | `/api/payroll*` | `PayrollRunsPage`, `PayrollRunWizardPage`, `PayrollRunDetailPage`, `AllPayslipsPage` (HR Admin only), `MyPayslipsPage`, `PayslipPage` | `backend/src/payroll/payroll.service.spec.ts`, `backend/test/payroll.e2e-spec.ts`, `backend/test/rbac-matrix.e2e-spec.ts`, `frontend/src/app/routes.test.tsx`, `frontend/src/app/nav.test.ts` |
 
 ## 3. Architecture, Database & APIs
 
 ### 3.1 Database
 
-The database is MySQL 8, accessed with TypeORM. It has the eight tables of Phase 2 and follows
-Third Normal Form (3NF). The schema is created only by the migrations in
-`backend/src/database/migrations/` (`CreateCoreTables`, `CreateRequestTables`,
-`UniqueAttendancePerDay`); the seed `backend/src/database/seeds/01-core.seed.ts` adds the four
-departments (Human Resources, Information Technology, Finance, Sales) and three users (HR Admin,
-Manager, Employee) from environment variables. The seed is idempotent.
+The database is MySQL 8, accessed with TypeORM. It has the eight tables of Phase 2 and the
+`payrolls` table added for payroll (nine tables), and follows Third Normal Form (3NF). The schema is
+created only by the migrations in `backend/src/database/migrations/` (`CreateCoreTables`,
+`CreateRequestTables`, `UniqueAttendancePerDay`, `CreatePayrollTable`); the seed
+`backend/src/database/seeds/01-core.seed.ts` adds the four departments (Human Resources,
+Information Technology, Finance, Sales) and three users (HR Admin, Manager, Employee) from
+environment variables, and `02-payroll.seed.ts` adds demo payslips for these three users for
+September to November 2026 (two months Paid, one Unpaid). The seeds are idempotent: they add only
+missing rows and never change existing ones.
 
 #### 3.1.1 Entity Relationship Diagram
 
@@ -291,6 +352,7 @@ erDiagram
     users |o--o{ loan_requests : "approves (approved_by)"
     users |o--o{ permission_requests : "approves (approved_by)"
     users ||--o{ notifications : "receives (user_id)"
+    users ||--o{ payrolls : "is paid (user_id)"
 
     users {
         int user_id PK
@@ -362,6 +424,18 @@ erDiagram
         varchar notification_type
         boolean is_read
         datetime created_at
+    }
+    payrolls {
+        int payroll_id PK
+        int user_id FK
+        date salary_month
+        decimal basic_salary
+        decimal bonuses
+        decimal deductions
+        decimal net_salary
+        varchar payment_status
+        datetime paid_at
+        datetime generated_at
     }
 ```
 
@@ -458,9 +532,24 @@ Types are those created by the migrations. "Null" means the column allows NULL i
 | user_id | INT | No | Foreign key to users (the receiver). |
 | title | VARCHAR(150) | No | For example "Leave request approved". |
 | message | VARCHAR(255) | No | For example "Your leave request was approved." |
-| notification_type | VARCHAR(30) | Yes | `request` for request decisions. |
+| notification_type | VARCHAR(30) | Yes | `request` for request decisions, `payroll` for payslips. |
 | is_read | BOOLEAN (TINYINT) | No | Default FALSE. |
 | created_at | DATETIME(6) | No | Set when the notification is created. |
+
+**payrolls**
+
+| Field | Type | Null | Notes |
+|-------|------|------|-------|
+| payroll_id | INT, auto increment | No | Primary key. |
+| user_id | INT | No | Foreign key to users (the employee). Unique together with salary_month (BR-16). |
+| salary_month | DATE | No | The first day of the month (API: `YYYY-MM`). |
+| basic_salary | DECIMAL(12,2) | No | Zero or more, at most 2 decimals, at most 99999999.99 (BR-15). |
+| bonuses | DECIMAL(12,2) | No | Default 0.00. Same rules as basic_salary. |
+| deductions | DECIMAL(12,2) | No | Default 0.00. Same rules as basic_salary. |
+| net_salary | DECIMAL(12,2) | No | basic_salary + bonuses - deductions, calculated by the system, never negative. |
+| payment_status | VARCHAR(10) | No | `Unpaid` (default) or `Paid`. A Paid payslip is locked (BR-17). |
+| paid_at | DATETIME | Yes | Set from the server clock when the payslip is marked as paid. |
+| generated_at | DATETIME(6) | No | Set when the payslip is issued. |
 
 #### 3.1.3 Page Actions and Data Access
 
@@ -473,6 +562,7 @@ Types are those created by the migrations. "Null" means the column allows NULL i
 | Change department and manager (HR Admin) | `PATCH /api/employees/{id}/assignment` | employee_profiles, departments, users | Read, Update |
 | Deactivate an employee (HR Admin) | `PATCH /api/employees/{id}/deactivate` | users | Update |
 | Open attendance | `GET /api/attendance/today` | attendance_records | Read |
+| See the team attendance of a day (Manager, HR Admin) | `GET /api/attendance` | users, employee_profiles, departments, attendance_records | Read |
 | Check in | `POST /api/attendance/check-in` | attendance_records | Read, Insert |
 | Check out | `POST /api/attendance/check-out` | attendance_records | Read, Update |
 | Submit a leave / loan / permission request | `POST /api/requests/leave`, `/loan`, `/permission` | leave_requests, loan_requests, permission_requests | Insert |
@@ -482,23 +572,29 @@ Types are those created by the migrations. "Null" means the column allows NULL i
 | See notifications | `GET /api/notifications`, `GET /api/notifications/unread-count` | notifications | Read |
 | Mark a notification as read | `PATCH /api/notifications/{id}/read` | notifications | Read, Update |
 | Open the dashboard | `GET /api/dashboard` | users, employee_profiles, attendance_records, request tables | Read |
+| See the payroll runs (HR Admin) | `GET /api/payroll/runs` | payrolls | Read |
+| Run payroll for a month (HR Admin) | `GET /api/employees`, `GET /api/payroll?month=`, `POST /api/payroll` (one per employee) | users, employee_profiles, payrolls, notifications | Read, Insert |
+| List all payslips (HR Admin) | `GET /api/payroll`, `GET /api/payroll/runs`, `GET /api/departments` | payrolls, users, employee_profiles, departments | Read |
+| Change an Unpaid payslip (HR Admin) | `PATCH /api/payroll/{id}` | payrolls | Read, Update |
+| Mark a payslip as paid (HR Admin) | `PATCH /api/payroll/{id}/pay` | payrolls, notifications | Read, Update, Insert |
+| See own payslips, open a payslip | `GET /api/payroll/me`, `GET /api/payroll/{id}` | payrolls, users, employee_profiles, departments | Read |
 
 ### 3.2 Architecture
 
 The system uses a client-server REST architecture: a React single-page application (the View) and a
 NestJS backend with a layered, modular structure (Controller -> Service -> Repository). The backend
 has one module per domain: `auth`, `employees`, `attendance`, `requests`, `notifications`,
-`dashboard`. The patterns are described in [DESIGN_PATTERNS.md](DESIGN_PATTERNS.md).
+`dashboard`, `payroll`. The patterns are described in [DESIGN_PATTERNS.md](DESIGN_PATTERNS.md).
 
 ```mermaid
 flowchart TB
-    B["React front end (View)<br/>Login, Dashboard, Attendance, Requests,<br/>Pending Requests, Employees, Notifications"]
+    B["React front end (View)<br/>Login, Dashboard, Attendance, Requests,<br/>Pending Requests, Employees, Payroll, Notifications"]
     subgraph API["NestJS back end (one module per domain)"]
         C["Controller layer<br/>REST endpoints, JwtAuthGuard and RolesGuard, DTO validation"]
-        S["Service layer<br/>business rules BR-01 to BR-13"]
+        S["Service layer<br/>business rules BR-01 to BR-18"]
         R["Repository layer<br/>repository classes over TypeORM entities"]
-        E["EventEmitter2<br/>RequestDecidedEvent"]
-        L["RequestDecidedListener<br/>creates the notification"]
+        E["EventEmitter2<br/>RequestDecidedEvent, PayslipEvent"]
+        L["RequestDecidedListener, PayslipListener<br/>create the notification"]
     end
     DB[("MySQL 8<br/>hrms database")]
     B -- "HTTP REST / JSON, JWT in the Authorization header" --> C
@@ -514,10 +610,10 @@ flowchart TB
 |------|--------------|
 | Browser (React, Vite, TypeScript) | Runs the website. Calls the API under `/api` and sends the login token with every request. |
 | NestJS API (Controller layer) | Receives the REST requests. Guards check the JWT and the role (RBAC). A global `ValidationPipe` checks the data. |
-| Service layer | Contains the business rules (duplicate check-in, working hours, request status, team scope). Uses dependency injection. |
-| Event emitter (Observer) | When a request is approved or rejected, `RequestsService` publishes `RequestDecidedEvent` and `RequestDecidedListener` creates the notification for the employee. |
+| Service layer | Contains the business rules (duplicate check-in, working hours, request status, team scope, payroll amounts). Uses dependency injection. |
+| Event emitter (Observer) | When a request is approved or rejected, `RequestsService` publishes `RequestDecidedEvent` and `RequestDecidedListener` creates the notification for the employee. When a payslip is issued or paid, `PayrollService` publishes a `PayslipEvent` and `PayslipListener` creates the notification. |
 | Repository layer (TypeORM) | Reads and writes the database. |
-| MySQL | Stores the eight tables. |
+| MySQL | Stores the nine tables. |
 | Docker | Runs the database and the backend in containers for development (`docker-compose.yml`), and the frontend (nginx), backend, and database for production (`docker-compose.prod.yml`). |
 
 ### 3.3 API Endpoints
@@ -545,6 +641,7 @@ The full, generated description is served by Swagger at `/api/docs` and exported
 | POST | `/attendance/check-in` | All roles | 201 the record; 409 already checked in |
 | POST | `/attendance/check-out` | All roles | 200 the record with `workingHours`; 400 no check-in or time not later; 409 already checked out |
 | GET | `/attendance/today` | All roles | 200 today's own record (empty times before check-in) |
+| GET | `/attendance` | Manager, HR Admin | 200 the attendance of a day (`date`, default today) for every employee of the team (HR Admin: every active employee), or for one (`userId`), by name; 400 invalid date or user id; 404 employee outside the scope |
 | POST | `/requests/leave` | All roles | 201 the request (Pending); 400 invalid data |
 | POST | `/requests/loan` | All roles | 201 the request (Pending); 400 invalid data |
 | POST | `/requests/permission` | All roles | 201 the request (Pending); 400 invalid data |
@@ -555,7 +652,14 @@ The full, generated description is served by Swagger at `/api/docs` and exported
 | GET | `/notifications` | All roles | 200 own notifications, newest first |
 | GET | `/notifications/unread-count` | All roles | 200 `{ count }` |
 | PATCH | `/notifications/{id}/read` | All roles | 200 the notification; 400 bad id; 404 unknown or another user's |
-| GET | `/dashboard` | All roles | 200 the dashboard, scoped by role (see 3.3.3) |
+| GET | `/dashboard` | All roles | 200 the dashboard, scoped by role (see 3.3.4) |
+| POST | `/payroll` | HR Admin | 201 the new Unpaid payslip with the net salary; 400 invalid data or negative net salary; 404 unknown or inactive employee; 409 a payslip for this month exists |
+| GET | `/payroll` | HR Admin | 200 the payslips of every employee, newest month first, optional `month` and `departmentId`; 400 invalid filter |
+| GET | `/payroll/runs` | HR Admin | 200 the totals per month (payslips, paid, sums), newest first |
+| GET | `/payroll/me` | All roles | 200 own payslips, newest month first |
+| GET | `/payroll/{id}` | All roles | 200 the payslip (HR Admin: any; others: only their own); 400 bad id; 404 unknown or another user's |
+| PATCH | `/payroll/{id}` | HR Admin | 200 the changed payslip with the new net salary; 400 invalid data, no amount, or negative net salary; 404; 409 already paid |
+| PATCH | `/payroll/{id}/pay` | HR Admin | 200 the Paid payslip with `paidAt`; 400 bad id; 404; 409 already paid |
 
 Every protected route can also answer 401, and the Manager and HR Admin routes 403, as listed in
 [openapi.json](openapi.json).
@@ -607,7 +711,29 @@ employee now has the unread notification "Leave request approved".
 
 The example values are sample data.
 
-#### 3.3.3 Dashboard contents per role
+#### 3.3.3 Example: Issue a Payslip
+
+```http
+POST /api/payroll
+Authorization: Bearer <HR Admin token>
+
+{ "userId": 3, "salaryMonth": "2026-11", "basicSalary": 4500, "bonuses": 250.1,
+  "deductions": 120.2 }
+```
+
+Response 201:
+
+```json
+{ "payrollId": 41, "userId": 3, "employeeName": "Team Employee", "position": "Software Developer",
+  "departmentId": 2, "departmentName": "Information Technology", "salaryMonth": "2026-11",
+  "basicSalary": 4500, "bonuses": 250.1, "deductions": 120.2, "netSalary": 4629.9,
+  "paymentStatus": "Unpaid", "paidAt": null, "generatedAt": "2026-11-28T09:00:00.000Z" }
+```
+
+The employee now has the unread notification "Payslip issued". `PATCH /api/payroll/41/pay` answers
+the same payslip with `"paymentStatus": "Paid"` and the payment time, and a second call answers 409.
+
+#### 3.3.4 Dashboard contents per role
 
 `GET /api/dashboard` takes no parameters; the scope comes from the role in the token, and "today"
 from the server clock. Only active employees are counted.
@@ -620,7 +746,9 @@ from the server clock. Only active employees are counted.
 
 The dashboard page (`HomePage`, `/`) shows these values in two cards: "Today's attendance" and
 "My requests" for an Employee, and the team or company attendance and "Pending requests" for a
-Manager or HR Admin.
+Manager or HR Admin. The Employee dashboard also shows the latest net pay from
+`GET /api/payroll/me`, which opens the latest payslip. The attendance cards of the Manager and HR
+Admin dashboards open the team attendance on the Attendance page.
 
 ### 3.4 Interfaces
 
@@ -629,7 +757,11 @@ Manager or HR Admin.
   `PendingRequestsPage` (`/requests/pending`, Manager and HR Admin), `EmployeesPage`
   (`/employees`), `AddEmployeePage` (`/employees/new`), `EditEmployeePage` (`/employees/:id/edit`),
   `EmployeeAssignmentPage` (`/employees/:id/assignment`) (the four employee pages for the HR Admin
-  only), `NotificationsPage` (`/notifications`), a 403 page and a 404 page. Every page follows
+  only), `PayrollRunsPage` (`/payroll`), `PayrollRunWizardPage` (`/payroll/run`),
+  `PayrollRunDetailPage` (`/payroll/runs/:month`), `AllPayslipsPage` (`/payroll/payslips`) (the
+  four payroll management pages for the HR Admin only), `MyPayslipsPage` (`/payroll/me`),
+  `PayslipPage` (`/payroll/payslips/:id`), `NotificationsPage` (`/notifications`), a 403 page and
+  a 404 page. The team attendance is a panel of `AttendancePage` for the Manager and HR Admin. Every page follows
   `frontend/UI_GUIDE.md` (shared UI components, design tokens, loading, empty and error states,
   visible focus, 360px width).
 - **Software interface.** REST/JSON over HTTP, described by OpenAPI 3. Swagger UI is served at
@@ -642,8 +774,9 @@ Manager or HR Admin.
 
 - Stack: NestJS (TypeScript), TypeORM, MySQL 8, JWT (passport-jwt), bcrypt, class-validator, Jest
   and supertest; React with Vite and TypeScript; Docker Compose.
-- Server time: attendance dates and times and the "today" of requests and the dashboard come from
-  the server clock in the timezone `TZ` (default `Asia/Hebron`).
+- Server time: attendance dates and times, the "today" of requests, the dashboard and the team
+  attendance, and the payment time of a payslip come from the server clock in the timezone `TZ`
+  (default `Asia/Hebron`).
 - Departments exist only through the seed; the first HR Admin is created by the seed from
   environment variables.
 - Secrets (`DB_PASSWORD`, `JWT_SECRET`, seed passwords) are passed at run time through `.env` or the
@@ -752,7 +885,19 @@ are design decisions made during implementation.
 23. A public landing page is shown at `/` to signed-out visitors.
 24. Production Docker images and a GitHub Actions CI workflow were added.
 
+**Team attendance and payroll (added after Phase 2)**
+
+25. Team attendance (FR-14, BR-14, US-14, UC-07) was added with `GET /api/attendance` and the "Team
+    attendance" panel of the Attendance page. It uses the same team as the dashboard and needs no
+    schema change.
+26. Payroll was moved from the out-of-scope list into the scope, limited to monthly payslips
+    (FR-15 to FR-17, BR-15 to BR-18, US-15 to US-17, UC-08). It adds the `payroll` module, the
+    `payrolls` table (migration `CreatePayrollTable`), seven endpoints under `/api/payroll`, the
+    payroll pages, and demo payslips in the seed.
+27. Payslip notifications use the Observer pattern like request decisions (`PayslipEvent` and
+    `PayslipListener`, notification type `payroll`).
+
 **Not verified**
 
-25. NFR-01 (response times), NFR-05 (usability), and NFR-06 (availability) were not measured; see
+28. NFR-01 (response times), NFR-05 (usability), and NFR-06 (availability) were not measured; see
     section 2.4.

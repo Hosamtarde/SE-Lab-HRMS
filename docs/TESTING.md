@@ -38,45 +38,52 @@ npx vitest run --coverage --coverage.include='src/**/*.{ts,tsx}' --coverage.excl
 
 | Kind | Files | What it checks | Database / network |
 |------|-------|----------------|--------------------|
-| Backend unit | `backend/src/**/*.spec.ts` | Services (business rules BR-01 to BR-13), guards, the JWT strategy, DTO validation, the repositories' queries and edge cases, the global validation pipe, the request listener (Observer). Repositories and TypeORM are replaced by mocks. | None |
-| API integration | `backend/test/*.e2e-spec.ts` | Every endpoint over HTTP: status codes (400/401/403/404/409), response bodies, database rows, the shared clock for dates and times. `rbac-matrix.e2e-spec.ts` reads every route from the controllers and checks each one for the three roles and for no token. | `hrms_test` |
+| Backend unit | `backend/src/**/*.spec.ts` | Services (business rules BR-01 to BR-18), guards, the JWT strategy, DTO validation, the repositories' queries and edge cases, the money helpers (amounts in whole hundredths), the global validation pipe, the request and payslip listeners (Observer), and the payroll seed. Repositories and TypeORM are replaced by mocks. | None |
+| API integration | `backend/test/*.e2e-spec.ts` | Every endpoint over HTTP: status codes (400/401/403/404/409), response bodies, database rows, the shared clock for dates and times, the team scope of the team attendance, the payroll money rules, the unique payslip per month, the locked Paid payslip, the payroll migration (revert and run again) and the idempotent payroll seed. `rbac-matrix.e2e-spec.ts` reads every route from the controllers and checks each one for the three roles and for no token. | `hrms_test` |
 | System | `backend/test/system-flow.e2e-spec.ts` | One working day end to end: the HR Admin adds a manager and an employee and links them, the employee checks in and out, a second check-in is rejected, three requests are submitted and decided, notifications are read, the three dashboards are checked at each step, and the deactivated employee can no longer log in. | `hrms_test` |
-| Frontend | `frontend/src/**/*.test.ts(x)` | Pages with their loading, empty and error states, the API client, the route guard and the routes, the auth context, hooks, the navigation and the form rules. `fetch` is stubbed. | None |
+| Frontend | `frontend/src/**/*.test.ts(x)` | Pages with their loading, empty and error states, the shared UI components, the API client, the route guard and the routes, the auth context, hooks, the top bar (role-based links, notification bell, account menu, mobile menu), the dashboard cards and where they lead, the team attendance panel, the payroll pages, and the form rules. `fetch` is stubbed. | None |
 | Postman / newman | `docs/postman/` | All endpoints against the running stack with the seeded demo users, in order, with status and field assertions. | `hrms` (development) |
 
 ## Postman collection
 
 - `HRMS.postman_collection.json` (Collection v2.1) has one folder per module: Health, Auth,
-  Departments, Employees, Attendance, Requests, Notifications, Dashboard. Run it top to bottom; later
-  requests use the tokens and ids that earlier requests store in the environment.
+  Departments, Employees, Attendance, Requests, Notifications, Dashboard, Payroll. Run it top to
+  bottom; later requests use the tokens and ids that earlier requests store in the environment.
+- The Attendance folder ends with the team attendance (`GET /api/attendance`): the Manager's team,
+  one employee as HR Admin, an employee outside the team (404), an invalid date (400), the Employee
+  (403) and no token (401). The Payroll folder issues a payslip for the new employee, then checks a
+  second payslip for the same month (409), invalid amounts (400), the Manager (403), no token (401),
+  the list, the totals per month, a change, the employee's own payslips, another user's payslip
+  (404), paying it, paying it again and changing it after payment (409), and the two notifications.
 - `HRMS.local.postman_environment.json` sets `baseUrl` to `http://localhost:3000` and holds the
   demo users of `.env.example`. If your `.env` uses other seed passwords, change them in the
   environment.
 - The login requests store the JWT in `adminToken`, `managerToken`, `employeeToken` and
   `newEmployeeToken`.
 - Each run creates two employees with unique emails (`postman.<time>@company.com`): one goes
-  through attendance, requests, notifications and the dashboard, and the other is deactivated. A
+  through attendance, requests, notifications, the dashboard and payroll, and the other is
+  deactivated. A
   check-in is allowed once per day, so the run uses a new employee and can be repeated on the same
   day. The rows stay in the development database.
 - `npx newman` downloads newman the first time; it is not a project dependency.
 
 ## Results
 
-All tests pass. Counts after this change:
+All tests pass. Counts before and after the redesign, the team attendance and payroll:
 
 | Suite | Before | After |
 |-------|--------|-------|
-| Backend unit | 12 suites, 232 tests | 22 suites, 338 tests |
-| Backend integration and system | 16 suites, 324 tests | 18 suites, 443 tests |
-| Frontend | 17 files, 219 tests | 22 files, 282 tests |
-| newman | (no collection) | 52 requests, 102 assertions, 0 failed |
+| Backend unit | 22 suites, 338 tests | 29 suites, 417 tests |
+| Backend integration and system | 19 suites, 448 tests | 22 suites, 533 tests |
+| Frontend | 22 files, 282 tests | 38 files, 504 tests |
+| newman | 52 requests, 102 assertions, 0 failed | 74 requests, 143 assertions, 0 failed |
 
 ### Backend unit coverage (`npx jest --coverage`)
 
 | | Statements | Branches | Functions | Lines |
 |-|-----------:|---------:|----------:|------:|
-| Before | 56.86% | 76.08% | 39.13% | 56.21% |
-| After | 71.42% | 89.13% | 70.53% | 71.44% |
+| Before | 68.62% | 88.48% | 70.42% | 68.41% |
+| After | 69.81% | 92.41% | 72.05% | 69.66% |
 
 These numbers count every file in `src`, including `main.ts`, the modules, the controllers, the
 migrations and the seed. Those files are tested by the integration tests, which the unit coverage
@@ -87,17 +94,22 @@ does not measure. The services, repositories, guards, the JWT strategy and the D
 
 | | Statements | Branches | Functions | Lines |
 |-|-----------:|---------:|----------:|------:|
-| Before | 98.12% | 92.80% | 99.17% | 98.05% |
-| After | 99.25% | 94.48% | 100% | 99.22% |
+| Before | 99.37% | 94.53% | 100% | 99.35% |
+| After | 99.61% | 96.50% | 100% | 99.59% |
 
 The only file with no coverage is `main.tsx`, which mounts the app in the browser.
 
-### Gaps that were closed
+### Tests added
 
-- Backend: `jwt.strategy.ts`, `login.dto.ts`, `assign-employee.dto.ts` and `update-employee.dto.ts`,
-  all repositories (0% of functions before), `review-queries.ts`, the `:type` pipe and the
-  approve/reject mapping of `requests.controller.ts`, `app.setup.ts`, and the non-Error branch of
-  the request listener.
-- Frontend: `AuthContext` (broken stored session, 401 event, use outside the provider), `useApi`
-  (non-Error failure, reload, late answer), `useUnreadNotifications`, `requestFormRules`, the route
-  table (signed-out redirect, 403 page, 404 page) and closing the user menu by clicking outside it.
+- Backend unit: `money.spec.ts`, `payroll-dtos.spec.ts`, `payroll.service.spec.ts`,
+  `typeorm-payroll.repository.spec.ts`, `payslip.listener.spec.ts`, `02-payroll.seed.spec.ts`,
+  `team-attendance-query.dto.spec.ts`, and the team cases of `attendance.service.spec.ts` and
+  `attendance.repository.spec.ts`.
+- Backend integration: `attendance-team.e2e-spec.ts`, `payroll.e2e-spec.ts` (including the
+  unique index, an empty schema difference, and reverting and running the migration again),
+  `payroll-seed.e2e-spec.ts` (the seed twice adds nothing and keeps an existing row), and the new
+  routes in `rbac-matrix.e2e-spec.ts`.
+- Frontend: the shared UI components (`Cards`, `Kit`, `Menu`, `DataTable` with row links and sorting,
+  `Pagination`, `ConfirmDialog`, `Detail`), the top bar (`Navigation.test.tsx`, `Layout.test.tsx`,
+  `nav.test.ts`, `routes.test.tsx`), `TeamAttendancePanel.test.tsx`, the six payroll pages, and the
+  dashboard cards and their links in `HomePage.test.tsx`.

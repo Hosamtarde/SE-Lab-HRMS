@@ -34,9 +34,9 @@ Every route lists the roles that may call it in its summary, and the status code
 
 | Role | Can call |
 |------|----------|
-| Employee | Own attendance, own requests, own notifications, own dashboard |
-| Manager | Everything an Employee can, plus the Pending requests of their team (list, approve, reject) and the team dashboard |
-| HR Admin | Everything a Manager can, for every employee, plus employees and departments |
+| Employee | Own attendance, own requests, own notifications, own dashboard, own payslips |
+| Manager | Everything an Employee can, plus the Pending requests of their team (list, approve, reject), the attendance of their team and the team dashboard |
+| HR Admin | Everything a Manager can, for every employee, plus employees, departments and payroll (issue, edit while unpaid, mark as paid) |
 
 A higher role can always call the routes of a lower role (Employee < Manager < HR Admin).
 
@@ -51,7 +51,7 @@ Every error has the body `{ "statusCode": 400, "message": "...", "error": "Bad R
 | 401 | No token, an invalid or expired token, or an inactive account |
 | 403 | The role is not allowed |
 | 404 | Not found, or not visible to the user |
-| 409 | Conflict with the current state (duplicate email, second check-in, request already processed) |
+| 409 | Conflict with the current state (duplicate email, second check-in, request already processed, second payslip of a month, paid payslip) |
 
 ## Import into a client
 
@@ -77,7 +77,10 @@ All routes are under `/api`.
 | Departments | `GET /departments` | HR Admin |
 | Employees | `POST /employees`, `GET /employees`, `GET /employees/managers`, `GET /employees/{id}`, `PATCH /employees/{id}`, `PATCH /employees/{id}/deactivate`, `PATCH /employees/{id}/assignment` | HR Admin |
 | Attendance | `POST /attendance/check-in`, `POST /attendance/check-out`, `GET /attendance/today` | All roles |
+| Attendance | `GET /attendance` | Manager (own team), HR Admin (all employees) |
 | Requests | `POST /requests/leave`, `POST /requests/loan`, `POST /requests/permission`, `GET /requests/mine` | All roles |
 | Requests | `GET /requests/pending`, `PATCH /requests/{type}/{id}/approve`, `PATCH /requests/{type}/{id}/reject` | Manager, HR Admin |
 | Notifications | `GET /notifications`, `GET /notifications/unread-count`, `PATCH /notifications/{id}/read` | All roles |
 | Dashboard | `GET /dashboard` | All roles (scope by role) |
+| Payroll | `POST /payroll`, `GET /payroll`, `GET /payroll/runs`, `PATCH /payroll/{id}`, `PATCH /payroll/{id}/pay` | HR Admin |
+| Payroll | `GET /payroll/me`, `GET /payroll/{id}` | All roles (own payslips; HR Admin any payslip) |

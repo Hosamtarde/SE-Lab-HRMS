@@ -62,15 +62,25 @@ describe('ConfirmDialog', () => {
   it('keeps Tab inside the dialog', () => {
     render(<Harness />);
     const dialog = open();
-    const cancel = within(dialog).getByRole('button', { name: 'Cancel' });
+    const close = within(dialog).getByRole('button', { name: 'Close' });
     const confirm = within(dialog).getByRole('button', { name: 'Deactivate' });
 
     confirm.focus();
     fireEvent.keyDown(confirm, { key: 'Tab' });
-    expect(document.activeElement).toBe(cancel);
+    expect(document.activeElement).toBe(close);
 
-    fireEvent.keyDown(cancel, { key: 'Tab', shiftKey: true });
+    fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
     expect(document.activeElement).toBe(confirm);
+  });
+
+  it('closes from the Close button and from the backdrop', () => {
+    render(<Harness />);
+    fireEvent.click(within(open()).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    const dialog = open();
+    fireEvent.click(dialog.previousElementSibling as HTMLElement);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('calls onConfirm from the confirm button', () => {
@@ -100,5 +110,25 @@ describe('ConfirmDialog', () => {
     const dialog = open();
 
     within(within(dialog).getByRole('alert')).getByText('Employee is already deactivated');
+  });
+});
+
+describe('ConfirmDialog tone', () => {
+  it('uses a primary confirm button for a non-destructive action', () => {
+    render(
+      <ConfirmDialog
+        open
+        title="Mark this payslip as paid?"
+        message="The employee is notified."
+        confirmLabel="Mark as paid"
+        tone="primary"
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Mark as paid' }).className).toContain(
+      'bg-brand-700',
+    );
   });
 });

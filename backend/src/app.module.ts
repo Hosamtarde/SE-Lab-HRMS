@@ -9,6 +9,7 @@ import { buildDatabaseOptions } from './database/database.config';
 import { EmployeesModule } from './employees/employees.module';
 import { HealthController } from './health/health.controller';
 import { NotificationsModule } from './notifications/notifications.module';
+import { PayrollModule } from './payroll/payroll.module';
 import { RequestsModule } from './requests/requests.module';
 
 @Module({
@@ -28,6 +29,7 @@ import { RequestsModule } from './requests/requests.module';
     RequestsModule,
     NotificationsModule,
     DashboardModule,
+    PayrollModule,
   ],
   controllers: [HealthController],
 })

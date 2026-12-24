@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react';
-import { CircleCheck, UserPlus } from 'lucide-react';
+import { UserPlus } from 'lucide-react';
 import { apiRequest } from '../api/client';
 import type { Role } from '../auth/AuthContext';
 import { ErrorMessage } from '../components/ErrorMessage';
 import { PageHeader } from '../components/layout/PageHeader';
 import { Loading } from '../components/Loading';
-import { Button, Field, Input, Panel, Select } from '../components/ui';
+import { Button, ButtonLink, Field, Input, Notice, Panel, Select } from '../components/ui';
 import { useApi } from '../hooks/useApi';
 import { emailError, hireDateError, roleError, ROLES, textError } from './employeeFormRules';
 
@@ -41,15 +41,12 @@ interface CreatedEmployee {
   firstName: string;
   lastName: string;
 }
-
-// The same rules as in the backend DTO.
 function validate(values: FormValues): FieldErrors {
   return {
     firstName: textError('First name', values.firstName),
     lastName: textError('Last name', values.lastName),
     email: emailError(values.email),
-    password:
-      values.password.length < 8 ? 'Password must be at least 8 characters.' : undefined,
+    password: values.password.length < 8 ? 'Password must be at least 8 characters.' : undefined,
     role: roleError(values.role),
     position: textError('Position', values.position),
     hireDate: hireDateError(values.hireDate),
@@ -89,7 +86,6 @@ export function AddEmployeePage() {
       });
       setCreatedName(`${employee.firstName} ${employee.lastName}`);
       setValues(EMPTY_FORM);
-      // A new Manager or HR Admin can be selected for the next employee.
       if (values.role !== 'Employee') {
         managers.reload();
       }
@@ -99,9 +95,6 @@ export function AddEmployeePage() {
       setSaving(false);
     }
   }
-
-  // Props shared by the input or select of a field. Field adds the id,
-  // aria-invalid and aria-describedby.
   function control(name: FieldName) {
     return {
       value: values[name],
@@ -118,18 +111,10 @@ export function AddEmployeePage() {
       <PageHeader title="Add employee" />
       <form className="flex flex-col gap-6" onSubmit={handleSubmit} noValidate>
         {serverError && <ErrorMessage message={serverError} />}
-        {createdName && (
-          <div
-            className="flex items-start gap-2.5 rounded-control border border-success-border bg-success-bg px-4 py-3 text-sm text-success"
-            role="status"
-          >
-            <CircleCheck className="mt-0.5 size-4 shrink-0" strokeWidth={2} aria-hidden="true" />
-            <span>{`Employee ${createdName} was created.`}</span>
-          </div>
-        )}
+        {createdName && <Notice message={`Employee ${createdName} was created.`} />}
 
         <Panel title="Personal and account details">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
             <Field label="First name" error={fieldErrors.firstName}>
               <Input type="text" {...control('firstName')} />
             </Field>
@@ -156,7 +141,7 @@ export function AddEmployeePage() {
         </Panel>
 
         <Panel title="Job and organization">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
             <Field label="Position" error={fieldErrors.position}>
               <Input type="text" {...control('position')} />
             </Field>
@@ -198,7 +183,10 @@ export function AddEmployeePage() {
           </div>
         </Panel>
 
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-2">
+          <ButtonLink to="/employees" variant="secondary">
+            Cancel
+          </ButtonLink>
           <Button type="submit" icon={UserPlus} loading={saving}>
             {saving ? 'Adding employee...' : 'Add employee'}
           </Button>

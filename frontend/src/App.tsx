@@ -4,14 +4,20 @@ import { AuthProvider } from './auth/AuthContext';
 import { ProtectedRoute } from './auth/ProtectedRoute';
 import { Layout } from './components/Layout';
 import { AddEmployeePage } from './pages/AddEmployeePage';
+import { AllPayslipsPage } from './pages/AllPayslipsPage';
 import { AttendancePage } from './pages/AttendancePage';
 import { EditEmployeePage } from './pages/EditEmployeePage';
 import { EmployeeAssignmentPage } from './pages/EmployeeAssignmentPage';
 import { EmployeesPage } from './pages/EmployeesPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
+import { MyPayslipsPage } from './pages/MyPayslipsPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { NotificationsPage } from './pages/NotificationsPage';
+import { PayrollRunDetailPage } from './pages/PayrollRunDetailPage';
+import { PayrollRunsPage } from './pages/PayrollRunsPage';
+import { PayrollRunWizardPage } from './pages/PayrollRunWizardPage';
+import { PayslipPage } from './pages/PayslipPage';
 import { PendingRequestsPage } from './pages/PendingRequestsPage';
 import { RequestsPage } from './pages/RequestsPage';
 
@@ -85,6 +91,54 @@ export function App() {
             element={
               <ProtectedRoute>
                 <NotificationsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/payroll"
+            element={
+              <ProtectedRoute allowedRoles={['HR Admin']}>
+                <PayrollRunsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/payroll/run"
+            element={
+              <ProtectedRoute allowedRoles={['HR Admin']}>
+                <PayrollRunWizardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/payroll/runs/:month"
+            element={
+              <ProtectedRoute allowedRoles={['HR Admin']}>
+                <PayrollRunDetailPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/payroll/payslips"
+            element={
+              <ProtectedRoute allowedRoles={['HR Admin']}>
+                <AllPayslipsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/payroll/payslips/:id"
+            element={
+              <ProtectedRoute>
+                <PayslipPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/payroll/me"
+            element={
+              <ProtectedRoute>
+                <MyPayslipsPage />
               </ProtectedRoute>
             }
           />

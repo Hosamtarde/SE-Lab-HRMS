@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { Notification } from './entities/notification.entity';
 import { NotificationsController } from './notifications.controller';
 import { NotificationsService } from './notifications.service';
+import { PayslipListener } from './payslip.listener';
 import { NotificationsRepository } from './repositories/notifications.repository';
 import { RequestDecidedListener } from './request-decided.listener';
 
@@ -13,6 +14,7 @@ import { RequestDecidedListener } from './request-decided.listener';
     NotificationsRepository,
     NotificationsService,
     RequestDecidedListener,
+    PayslipListener,
   ],
   exports: [TypeOrmModule],
 })

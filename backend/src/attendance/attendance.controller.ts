@@ -4,6 +4,7 @@ import {
   HttpCode,
   HttpStatus,
   Post,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -20,17 +21,27 @@ import { AuthenticatedUser } from '../auth/auth.types';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
-import { ApiErrorResponse, NO_LOGIN } from '../common/docs/error-response';
+import {
+  ApiErrorResponse,
+  NO_LOGIN,
+  ROLE_NOT_ALLOWED,
+} from '../common/docs/error-response';
 import { Role } from '../common/enums/role.enum';
 import { BEARER_AUTH } from '../swagger.setup';
 import { AttendanceService } from './attendance.service';
-import { AttendanceRecordResponse, AttendanceToday } from './attendance.types';
+import {
+  AttendanceRecordResponse,
+  AttendanceToday,
+  TeamAttendanceItem,
+} from './attendance.types';
 import {
   AttendanceRecordDto,
   NoAttendanceTodayDto,
+  TeamAttendanceItemDto,
 } from './dto/attendance-response.dto';
+import { TeamAttendanceQueryDto } from './dto/team-attendance-query.dto';
 
-// Every role records its own attendance. The routes read no body: the user
+// Every role records its own attendance; GET /api/attendance needs a Manager. The routes read no body: the user
 // comes from the token, the time from the server, and the working hours are
 // calculated by the server on check-out, so a client can never send them.
 @ApiTags('Attendance')
@@ -100,5 +111,29 @@ export class AttendanceController {
     @Req() request: { user: AuthenticatedUser },
   ): Promise<AttendanceToday> {
     return this.attendanceService.findToday(request.user.userId);
+  }
+
+  @Get()
+  @Roles(Role.Manager)
+  @ApiOperation({
+    summary:
+      "List the attendance of the employees in the user's scope on one day (Manager, HR Admin)",
+    description:
+      'BR-14: the HR Admin sees every active employee, a Manager the employees ' +
+      'they manage. One item per employee, also without a record that day, ' +
+      'ordered by name. date defaults to today (server clock).',
+  })
+  @ApiOkResponse({
+    description: 'The employees with their attendance of the day',
+    type: [TeamAttendanceItemDto],
+  })
+  @ApiErrorResponse(400, 'Invalid date or userId')
+  @ApiErrorResponse(403, ROLE_NOT_ALLOWED)
+  @ApiErrorResponse(404, 'Employee not found, or not in the team')
+  findTeam(
+    @Query() query: TeamAttendanceQueryDto,
+    @Req() request: { user: AuthenticatedUser },
+  ): Promise<TeamAttendanceItem[]> {
+    return this.attendanceService.findTeam(request.user, query);
   }
 }

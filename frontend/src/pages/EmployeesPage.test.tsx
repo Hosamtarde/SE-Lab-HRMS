@@ -34,6 +34,12 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 const fetchMock = vi.fn<typeof fetch>();
 
+function openMenu(name: string) {
+  const trigger = screen.getByRole('button', { name: `Actions for ${name}` });
+  fireEvent.click(trigger);
+  return trigger;
+}
+
 function renderPage(role = 'HR Admin') {
   localStorage.setItem('token', 'abc123');
   localStorage.setItem(
@@ -60,37 +66,28 @@ describe('EmployeesPage', () => {
     vi.stubGlobal('fetch', fetchMock);
   });
 
-  it('shows a loading state, then a row with an Edit link per employee', async () => {
+  it('shows a loading state, then a row with a person cell, badges and a row menu', async () => {
     renderPage();
 
     screen.getByRole('status');
-    const table = await screen.findByRole('table');
+    const table = await screen.findByRole('table', { name: 'All employees' });
     expect(screen.queryByRole('status')).toBeNull();
     expect(fetchMock.mock.calls[0][0]).toBe('/api/employees');
 
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((cell) => cell.textContent),
+    ).toEqual(['Employee', 'Department', 'Role', 'Position', 'Manager', 'Status', 'Actions']);
     const rows = within(table).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(2);
     const cells = within(rows[0])
       .getAllByRole('cell')
       .map((cell) => cell.textContent);
-    expect(within(rows[0]).getByRole('rowheader').textContent).toBe('Sara Ahmad');
-    expect(cells).toEqual([
-      'sara@company.com',
-      'Employee',
-      'Accountant',
-      'Finance',
-      'Team Manager',
-      'Active',
-      'EditDepartment and managerDeactivate',
-    ]);
+    expect(within(rows[0]).getByRole('rowheader').textContent).toBe('SASara Ahmadsara@company.com');
+    expect(cells).toEqual(['Finance', 'Employee', 'Accountant', 'Team Manager', 'Active', '']);
     within(rows[1]).getByText('Inactive');
-
-    expect(
-      screen.getByRole('link', { name: 'Edit Sara Ahmad' }).getAttribute('href'),
-    ).toBe('/employees/12/edit');
-    expect(
-      screen.getByRole('link', { name: 'Edit Team Manager' }).getAttribute('href'),
-    ).toBe('/employees/2/edit');
+    within(rows[0]).getByRole('button', { name: 'Actions for Sara Ahmad' });
     screen.getByText('2 employees');
   });
 
@@ -103,38 +100,65 @@ describe('EmployeesPage', () => {
     await screen.findByRole('heading', { name: 'Add employee', level: 1 });
   });
 
-  it('opens the edit page from the Edit link', async () => {
+  it('opens a row menu with the actions of the row, closed by Escape', async () => {
     renderPage();
     await screen.findByRole('table');
+    const trigger = openMenu('Team Manager');
 
-    fireEvent.click(screen.getByRole('link', { name: 'Edit Sara Ahmad' }));
+    const menu = screen.getByRole('menu', { name: 'Actions for Team Manager' });
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Edit', 'Department and manager']);
+    expect(document.activeElement).toBe(within(menu).getByRole('menuitem', { name: 'Edit' }));
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('opens the edit page from the row menu', async () => {
+    renderPage();
+    await screen.findByRole('table');
+    openMenu('Sara Ahmad');
+
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
 
     await screen.findByRole('heading', { name: 'Edit employee', level: 1 });
+    expect(fetchMock.mock.calls.map(([url]) => url)).toContain('/api/employees/12');
   });
 
-  it('shows a Department and manager link on every row, active or not', async () => {
+  it('opens the assignment page from the row menu of an inactive employee', async () => {
     renderPage();
     await screen.findByRole('table');
+    openMenu('Team Manager');
 
-    expect(
-      screen
-        .getByRole('link', { name: 'Department and manager Sara Ahmad' })
-        .getAttribute('href'),
-    ).toBe('/employees/12/assignment');
-    expect(
-      screen
-        .getByRole('link', { name: 'Department and manager Team Manager' })
-        .getAttribute('href'),
-    ).toBe('/employees/2/assignment');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Department and manager' }));
+
+    await screen.findByRole('heading', {
+      name: 'Department and manager',
+      level: 1,
+    });
+    expect(fetchMock.mock.calls.map(([url]) => url)).toContain('/api/employees/2');
   });
 
-  it('opens the assignment page from the Department and manager link', async () => {
+  it('lists the employees as cards with their row menu on a phone', async () => {
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
     renderPage();
-    await screen.findByRole('table');
 
-    fireEvent.click(screen.getByRole('link', { name: 'Department and manager Sara Ahmad' }));
-
-    await screen.findByRole('heading', { name: 'Department and manager', level: 1 });
+    const list = await screen.findByRole('list', { name: 'All employees' });
+    expect(screen.queryByRole('table')).toBeNull();
+    const [sara] = within(list).getAllByRole('listitem');
+    within(sara).getByText('Finance');
+    fireEvent.click(within(sara).getByRole('button', { name: 'Actions for Sara Ahmad' }));
+    screen.getByRole('menu', { name: 'Actions for Sara Ahmad' });
   });
 
   it('shows the empty state when there are no employees', async () => {
@@ -164,12 +188,10 @@ describe('EmployeesPage', () => {
     renderPage(role);
 
     screen.getByText('You do not have permission to view this page.');
-    // Only the top bar reads data: the unread notification count.
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/notifications/unread-count']);
   });
 
   describe('deactivate', () => {
-    // Sara is active, Team Manager is inactive, System Admin is the signed-in user.
     const OWN_ROW = {
       ...EMPLOYEES[0],
       userId: 1,
@@ -187,9 +209,8 @@ describe('EmployeesPage', () => {
     async function openDialog() {
       renderPage();
       await screen.findByRole('table');
-      const action = screen.getByRole('button', { name: 'Deactivate Sara Ahmad' });
-      action.focus();
-      fireEvent.click(action);
+      openMenu('Sara Ahmad');
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Deactivate' }));
       return screen.getByRole('dialog', { name: 'Deactivate employee' });
     }
 
@@ -201,12 +222,15 @@ describe('EmployeesPage', () => {
       renderPage();
       await screen.findByRole('table');
 
-      screen.getByRole('button', { name: 'Deactivate Sara Ahmad' });
-      expect(screen.queryByRole('button', { name: 'Deactivate Team Manager' })).toBeNull();
-      expect(screen.queryByRole('button', { name: 'Deactivate System Admin' })).toBeNull();
-      // The other actions stay on those rows.
-      screen.getByRole('link', { name: 'Edit Team Manager' });
-      screen.getByRole('link', { name: 'Edit System Admin' });
+      const itemsOf = (name: string) => {
+        openMenu(name);
+        const items = screen.getAllByRole('menuitem').map((item) => item.textContent);
+        fireEvent.keyDown(document, { key: 'Escape' });
+        return items;
+      };
+      expect(itemsOf('Sara Ahmad')).toEqual(['Edit', 'Department and manager', 'Deactivate']);
+      expect(itemsOf('Team Manager')).toEqual(['Edit', 'Department and manager']);
+      expect(itemsOf('System Admin')).toEqual(['Edit', 'Department and manager']);
     });
 
     it('opens a dialog with the name, and Cancel closes it without a request', async () => {
@@ -220,7 +244,7 @@ describe('EmployeesPage', () => {
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(deactivateCalls()).toHaveLength(0);
       expect(document.activeElement).toBe(
-        screen.getByRole('button', { name: 'Deactivate Sara Ahmad' }),
+        screen.getByRole('button', { name: 'Actions for Sara Ahmad' }),
       );
     });
 
@@ -247,8 +271,9 @@ describe('EmployeesPage', () => {
 
       fireEvent.click(within(dialog).getByRole('button', { name: 'Deactivate' }));
 
-      // The confirm button shows the loading state while the request runs.
-      const confirm = within(dialog).getByRole('button', { name: 'Deactivate' });
+      const confirm = within(dialog).getByRole('button', {
+        name: 'Deactivate',
+      });
       expect(confirm.getAttribute('aria-busy')).toBe('true');
       expect((confirm as HTMLButtonElement).disabled).toBe(true);
       expect(deactivateCalls()).toEqual([
@@ -259,15 +284,14 @@ describe('EmployeesPage', () => {
 
       await screen.findByText('Employee Sara Ahmad was deactivated.');
       expect(screen.queryByRole('dialog')).toBeNull();
-      // The old list stays on screen until the reload starts, so the first
-      // table found can still be the old one. Waits for the reloaded row.
       await waitFor(() => {
-        const saraRow = screen.getByRole('rowheader', { name: 'Sara Ahmad' }).closest('tr');
+        const saraRow = screen.getByRole('rowheader', { name: /Sara Ahmad/ }).closest('tr');
         within(saraRow as HTMLElement).getByText('Inactive');
       });
       const listCalls = fetchMock.mock.calls.filter(([url]) => url === '/api/employees');
       expect(listCalls).toHaveLength(2);
-      expect(screen.queryByRole('button', { name: 'Deactivate Sara Ahmad' })).toBeNull();
+      openMenu('Sara Ahmad');
+      expect(screen.queryByRole('menuitem', { name: 'Deactivate' })).toBeNull();
       screen.getByText('Employee Sara Ahmad was deactivated.');
     });
 
@@ -285,7 +309,13 @@ describe('EmployeesPage', () => {
       within(alert).getByText('Employee is already deactivated');
       screen.getByRole('dialog', { name: 'Deactivate employee' });
       expect(screen.queryByText(/was deactivated/)).toBeNull();
-      expect((within(dialog).getByRole('button', { name: 'Deactivate' }) as HTMLButtonElement).disabled).toBe(false);
+      expect(
+        (
+          within(dialog).getByRole('button', {
+            name: 'Deactivate',
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(false);
     });
   });
 });

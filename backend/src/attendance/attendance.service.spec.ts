@@ -1,4 +1,9 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+import { Role } from '../common/enums/role.enum';
 import { Test } from '@nestjs/testing';
 import { QueryFailedError } from 'typeorm';
 import { AttendanceService } from './attendance.service';
@@ -44,6 +49,7 @@ describe('AttendanceService', () => {
     createCheckIn: jest.fn(),
     findOfDay: jest.fn(),
     setCheckOut: jest.fn(),
+    findTeamOfDay: jest.fn(),
   };
   const clock = { now: jest.fn(() => now) };
 
@@ -278,6 +284,83 @@ describe('AttendanceService', () => {
         checkOutTime: '16:00:00',
         workingHours: 7.5,
       });
+    });
+  });
+
+  describe('findTeam', () => {
+    const row = (changes: object = {}) => ({
+      userId: '3',
+      firstName: 'Team',
+      lastName: 'Employee',
+      departmentName: 'Information Technology',
+      checkInTime: null,
+      checkOutTime: null,
+      workingHours: null,
+      ...changes,
+    });
+    const admin = { userId: 1, email: 'a@x.com', role: Role.HRAdmin };
+    const manager = { userId: 2, email: 'm@x.com', role: Role.Manager };
+
+    it('reads the whole company for the HR Admin on today of the server clock', async () => {
+      attendance.findTeamOfDay.mockResolvedValue([row()]);
+
+      await expect(service.findTeam(admin, {})).resolves.toEqual([
+        {
+          userId: 3,
+          fullName: 'Team Employee',
+          departmentName: 'Information Technology',
+          checkInTime: null,
+          checkOutTime: null,
+          workingHours: null,
+          status: 'not_checked_in',
+        },
+      ]);
+      expect(attendance.findTeamOfDay).toHaveBeenCalledWith(
+        null,
+        TODAY,
+        undefined,
+      );
+    });
+
+    it('reads only the team of a Manager on the asked day, and maps each status', async () => {
+      attendance.findTeamOfDay.mockResolvedValue([
+        row({ checkInTime: '08:00:00' }),
+        row({
+          userId: 4,
+          checkInTime: '08:00:00',
+          checkOutTime: '16:30:00',
+          workingHours: '8.50',
+        }),
+      ]);
+
+      const items = await service.findTeam(manager, { date: '2026-03-09' });
+
+      expect(attendance.findTeamOfDay).toHaveBeenCalledWith(
+        2,
+        '2026-03-09',
+        undefined,
+      );
+      expect(
+        items.map(({ status, workingHours }) => [status, workingHours]),
+      ).toEqual([
+        ['checked_in', null],
+        ['checked_out', 8.5],
+      ]);
+    });
+
+    it('answers 404 for an employee outside the scope', async () => {
+      attendance.findTeamOfDay.mockResolvedValue([]);
+
+      await expect(service.findTeam(manager, { userId: 9 })).rejects.toThrow(
+        new NotFoundException('Employee not found'),
+      );
+      expect(attendance.findTeamOfDay).toHaveBeenCalledWith(2, TODAY, 9);
+    });
+
+    it('answers an empty list when nobody is in scope and no employee was asked', async () => {
+      attendance.findTeamOfDay.mockResolvedValue([]);
+
+      await expect(service.findTeam(manager, {})).resolves.toEqual([]);
     });
   });
 });

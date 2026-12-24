@@ -228,6 +228,8 @@ describe('Attendance: one check-in and one check-out per day (e2e)', () => {
         columns: 'user_id,attendance_date',
       });
 
+      // The payroll table is newer, so it is reverted first.
+      await dataSource.undoLastMigration();
       await dataSource.undoLastMigration();
       expect(await readIndex()).toEqual({
         unique: false,
@@ -237,6 +239,7 @@ describe('Attendance: one check-in and one check-out per day (e2e)', () => {
       const applied = await dataSource.runMigrations();
       expect(applied.map((migration) => migration.name)).toEqual([
         'UniqueAttendancePerDay1797873657375',
+        'CreatePayrollTable1798065060348',
       ]);
       expect(await readIndex()).toEqual({
         unique: true,

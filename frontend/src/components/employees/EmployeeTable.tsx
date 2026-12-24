@@ -1,26 +1,88 @@
-import type { LucideIcon } from 'lucide-react';
+import { useRef } from 'react';
+import { Ellipsis, type LucideIcon } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import type { EmployeeListItem } from '../../api/employees';
-import { Badge, Button, ButtonLink, type ButtonVariant } from '../ui';
+import { cn } from '../../lib/cn';
+import { Badge, DataTable, MenuDivider, MenuItem, PersonCell, Popover, type Column } from '../ui';
 import { ROLE_TONES } from './roleTones';
 
 interface RowActionBase {
   label: string;
-  icon?: LucideIcon;
-  variant?: ButtonVariant;
-  // Leave out to show the action on every row.
+  icon: LucideIcon;
+  tone?: 'default' | 'danger';
   visible?: (employee: EmployeeListItem) => boolean;
 }
 
-// An action in the actions cell of a row: a link (to) or a button (onSelect).
-// Add an entry to show another action; the table itself does not change.
 export type EmployeeRowAction = RowActionBase &
   (
     | { to: (employee: EmployeeListItem) => string; onSelect?: never }
     | { onSelect: (employee: EmployeeListItem) => void; to?: never }
   );
 
+const fullName = (employee: EmployeeListItem) => `${employee.firstName} ${employee.lastName}`;
 
-const COLUMNS = ['Name', 'Email', 'Role', 'Position', 'Department', 'Manager', 'Status'];
+function RowMenu({
+  employee,
+  actions,
+}: {
+  employee: EmployeeListItem;
+  actions: EmployeeRowAction[];
+}) {
+  const navigate = useNavigate();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const name = fullName(employee);
+  const shown = actions.filter((action) => action.visible?.(employee) ?? true);
+
+  return (
+    <Popover
+      fixed
+      className="w-60 p-1.5"
+      wrapperClassName="inline-flex"
+      trigger={({ open, toggle, id }) => (
+        <button
+          ref={triggerRef}
+          type="button"
+          onClick={toggle}
+          aria-label={`Actions for ${name}`}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-controls={open ? id : undefined}
+          className={cn(
+            'inline-flex size-9 items-center justify-center rounded-control text-ink-600 transition-colors hover:bg-ink-100 hover:text-ink-900',
+            open && 'bg-ink-100 text-ink-900',
+          )}
+        >
+          <Ellipsis className="size-5" strokeWidth={1.75} aria-hidden="true" />
+        </button>
+      )}
+    >
+      {(close) => (
+        <div role="menu" aria-label={`Actions for ${name}`}>
+          {shown.map((action, index) => (
+            <div key={action.label}>
+              {action.tone === 'danger' && index > 0 && <MenuDivider />}
+              <MenuItem
+                icon={action.icon}
+                tone={action.tone}
+                onSelect={() => {
+                  close();
+                  if (action.to) {
+                    navigate(action.to(employee));
+                  } else {
+                    triggerRef.current?.focus();
+                    action.onSelect(employee);
+                  }
+                }}
+              >
+                {action.label}
+              </MenuItem>
+            </div>
+          ))}
+        </div>
+      )}
+    </Popover>
+  );
+}
 
 interface EmployeeTableProps {
   employees: EmployeeListItem[];
@@ -28,74 +90,64 @@ interface EmployeeTableProps {
 }
 
 export function EmployeeTable({ employees, actions }: EmployeeTableProps) {
+  const columns: Column<EmployeeListItem>[] = [
+    {
+      key: 'employee',
+      header: 'Employee',
+      mobile: 'primary',
+      cell: (employee) => <PersonCell name={fullName(employee)} subtitle={employee.email} />,
+    },
+    {
+      key: 'department',
+      header: 'Department',
+      cell: (employee) => <span className="text-ink-800">{employee.departmentName}</span>,
+    },
+    {
+      key: 'role',
+      header: 'Role',
+      cell: (employee) => (
+        <Badge tone={ROLE_TONES[employee.role]} dot>
+          {employee.role}
+        </Badge>
+      ),
+    },
+    {
+      key: 'position',
+      header: 'Position',
+      cell: (employee) => <span className="text-ink-800">{employee.position ?? '-'}</span>,
+    },
+    {
+      key: 'manager',
+      header: 'Manager',
+      cell: (employee) => (
+        <span className="whitespace-nowrap text-ink-800">{employee.managerName}</span>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      cell: (employee) => (
+        <Badge tone={employee.status ? 'success' : 'neutral'} dot>
+          {employee.status ? 'Active' : 'Inactive'}
+        </Badge>
+      ),
+    },
+    {
+      key: 'actions',
+      header: <span className="sr-only">Actions</span>,
+      align: 'end',
+      mobile: 'aside',
+      className: 'w-14',
+      cell: (employee) => <RowMenu employee={employee} actions={actions} />,
+    },
+  ];
+
   return (
-    // Wide tables scroll inside this box, never the whole page.
-    <div className="overflow-x-auto rounded-control border border-ink-200">
-      <table className="w-full min-w-[960px] border-collapse text-left text-sm">
-        <thead className="bg-ink-50 text-xs font-semibold uppercase tracking-wide text-ink-600">
-          <tr>
-            {COLUMNS.map((column) => (
-              <th key={column} scope="col" className="px-4 py-3">
-                {column}
-              </th>
-            ))}
-            <th scope="col" className="px-4 py-3 text-right">
-              Actions
-            </th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-ink-100 text-ink-900">
-          {employees.map((employee) => {
-            const name = `${employee.firstName} ${employee.lastName}`;
-            return (
-              <tr key={employee.userId} className="hover:bg-ink-50">
-                <th scope="row" className="whitespace-nowrap px-4 py-3 font-medium">
-                  {name}
-                </th>
-                <td className="px-4 py-3 text-ink-700">{employee.email}</td>
-                <td className="px-4 py-3">
-                  <Badge tone={ROLE_TONES[employee.role]}>{employee.role}</Badge>
-                </td>
-                <td className="px-4 py-3">{employee.position ?? '-'}</td>
-                <td className="px-4 py-3">{employee.departmentName}</td>
-                <td className="whitespace-nowrap px-4 py-3">{employee.managerName}</td>
-                <td className="px-4 py-3">
-                  <Badge tone={employee.status ? 'success' : 'danger'}>
-                    {employee.status ? 'Active' : 'Inactive'}
-                  </Badge>
-                </td>
-                <td className="px-4 py-3">
-                  <div className="flex justify-end gap-2">
-                    {actions
-                      .filter((action) => action.visible?.(employee) ?? true)
-                      .map((action) => {
-                        const shared = {
-                          variant: action.variant ?? 'secondary',
-                          size: 'sm',
-                          icon: action.icon,
-                          'aria-label': `${action.label} ${name}`,
-                        } as const;
-                        return action.to ? (
-                          <ButtonLink key={action.label} to={action.to(employee)} {...shared}>
-                            {action.label}
-                          </ButtonLink>
-                        ) : (
-                          <Button
-                            key={action.label}
-                            onClick={() => action.onSelect(employee)}
-                            {...shared}
-                          >
-                            {action.label}
-                          </Button>
-                        );
-                      })}
-                  </div>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <DataTable
+      columns={columns}
+      rows={employees}
+      rowKey={(employee) => employee.userId}
+      caption="All employees"
+    />
   );
 }

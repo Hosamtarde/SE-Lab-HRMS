@@ -5,7 +5,6 @@ import { App } from '../App';
 import type { RequestItem } from '../api/requests';
 import type { Role } from '../auth/AuthContext';
 
-// The browser's today in every test, so "in the past" is fixed.
 const TODAY = new Date(2026, 2, 10, 9, 0, 0);
 
 const LEAVE: RequestItem = {
@@ -41,12 +40,10 @@ type Reply = () => Response | Promise<Response>;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
-// Never answers, so a request stays loading.
 const pending: Reply = () => new Promise<Response>(() => {});
 
 const fetchMock = vi.fn<typeof fetch>();
 let replies: Record<string, Reply>;
-// Replies for GET /api/requests/mine, one per call; the last one repeats.
 let mineReplies: Reply[];
 
 function renderPage(role: Role = 'Employee') {
@@ -90,7 +87,6 @@ function fill(label: string, value: string) {
 
 const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Submit request' }));
 
-// The inline error of a field, linked with aria-describedby.
 function errorOf(label: string): string | null {
   const id = screen.getByLabelText(label).getAttribute('aria-describedby');
   return id ? (document.getElementById(id)?.textContent ?? null) : null;
@@ -286,7 +282,9 @@ describe('RequestsPage', () => {
       );
       expect((screen.getByLabelText('Leave type') as HTMLInputElement).value).toBe('');
       expect((screen.getByLabelText('Reason') as HTMLInputElement).value).toBe('');
-      expect(await within(listPanel()).findByText('Annual, 15 Mar 2026 to 17 Mar 2026')).toBeTruthy();
+      expect(
+        await within(listPanel()).findByText('Annual, 15 Mar 2026 to 17 Mar 2026'),
+      ).toBeTruthy();
       expect(callsTo('GET', '/api/requests/mine')).toHaveLength(2);
       expect(screen.getByRole('button', { name: 'Submit request' })).toBeTruthy();
     });
@@ -328,7 +326,11 @@ describe('RequestsPage', () => {
     it('shows the server error and keeps the values', async () => {
       replies['POST /api/requests/leave'] = () =>
         json(
-          { statusCode: 400, message: 'The start date cannot be in the past', error: 'Bad Request' },
+          {
+            statusCode: 400,
+            message: 'The start date cannot be in the past',
+            error: 'Bad Request',
+          },
           400,
         );
       renderPage();
@@ -348,7 +350,13 @@ describe('RequestsPage', () => {
 
     it('joins a list of server messages', async () => {
       replies['POST /api/requests/loan'] = () =>
-        json({ statusCode: 400, message: ['reason is required', 'loanAmount must be greater than 0'] }, 400);
+        json(
+          {
+            statusCode: 400,
+            message: ['reason is required', 'loanAmount must be greater than 0'],
+          },
+          400,
+        );
       renderPage();
       chooseType('Loan');
       fill('Amount', '10');
@@ -403,9 +411,9 @@ describe('RequestsPage', () => {
         Array.from(row.querySelectorAll('th, td'), (cell) => cell.textContent),
       );
       expect(cells).toEqual([
-        ['Leave', 'Annual, 15 Mar 2026 to 17 Mar 2026Family trip', 'Pending', '10 Mar 2026'],
-        ['Loan', '1,500.50Car repair', 'Approved', '9 Mar 2026'],
-        ['Permission', '12 Mar 2026, 10:00 to 12:30Doctor visit', 'Rejected', '8 Mar 2026'],
+        ['Leave#41', 'Annual, 15 Mar 2026 to 17 Mar 2026Family trip', 'Pending', '10 Mar 2026'],
+        ['Loan#7', '1,500.50Car repair', 'Approved', '9 Mar 2026'],
+        ['Permission#3', '12 Mar 2026, 10:00 to 12:30Doctor visit', 'Rejected', '8 Mar 2026'],
       ]);
       within(listPanel()).getByText('3 requests, newest first');
     });
@@ -417,6 +425,74 @@ describe('RequestsPage', () => {
       const badge = await within(listPanel()).findByText('Pending');
       expect(badge.className).toContain('bg-warning-bg');
       expect(badge.className).toContain('text-warning');
+    });
+    it('lists the requests as cards on a phone', async () => {
+      vi.stubGlobal('matchMedia', () => ({
+        matches: false,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }));
+      mineReplies = [() => json([LEAVE, LOAN])];
+      renderPage();
+
+      const list = await within(listPanel()).findByRole('list', {
+        name: 'My requests',
+      });
+      expect(within(listPanel()).queryByRole('table')).toBeNull();
+      const [leave, loan] = within(list).getAllByRole('listitem');
+      within(leave).getByText('Annual, 15 Mar 2026 to 17 Mar 2026');
+      within(leave).getByText('Pending');
+      within(loan).getByText('1,500.50');
+    });
+  });
+
+  describe('Summary', () => {
+    const summary = () =>
+      screen.getByRole('heading', { name: 'Summary' }).closest('section') as HTMLElement;
+    const valueOf = (term: string) =>
+      within(summary()).getByText(term).nextElementSibling?.textContent;
+
+    it('counts the days of a leave', async () => {
+      renderPage();
+      await screen.findByText('No requests yet');
+
+      expect(valueOf('Request type')).toBe('Leave');
+      expect(valueOf('Length')).toBe('Choose the dates');
+      fill('Start date', '2026-03-16');
+      fill('End date', '2026-03-18');
+      expect(valueOf('Length')).toBe('3 days');
+      fill('End date', '2026-03-16');
+      expect(valueOf('Length')).toBe('1 day');
+      fill('End date', '2026-03-10');
+      expect(valueOf('Length')).toBe('Choose the dates');
+      expect(valueOf('Status after submitting')).toBe('Pending');
+    });
+
+    it('shows the amount of a loan', async () => {
+      renderPage();
+      await screen.findByText('No requests yet');
+      chooseType('Loan');
+
+      expect(valueOf('Amount')).toBe('Enter the amount');
+      fill('Amount', '2500');
+      expect(valueOf('Amount')).toBe('2,500.00');
+      fill('Amount', '-3');
+      expect(valueOf('Amount')).toBe('Enter the amount');
+    });
+
+    it('shows the length of a permission', async () => {
+      renderPage();
+      await screen.findByText('No requests yet');
+      chooseType('Permission');
+
+      expect(valueOf('Length')).toBe('Choose the times');
+      fill('Start time', '09:00');
+      fill('End time', '11:30');
+      expect(valueOf('Length')).toBe('2 h 30 min');
+      fill('End time', '09:45');
+      expect(valueOf('Length')).toBe('45 min');
+      fill('End time', '08:00');
+      expect(valueOf('Length')).toBe('Choose the times');
     });
   });
 });

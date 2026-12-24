@@ -1,4 +1,6 @@
 import { IsNull, QueryFailedError, Repository } from 'typeorm';
+import { EmployeeProfile } from '../../employees/entities/employee-profile.entity';
+import { User } from '../../employees/entities/user.entity';
 import { AttendanceRecord } from '../entities/attendance-record.entity';
 import {
   AttendanceRepository,
@@ -32,12 +34,33 @@ describe('AttendanceRepository', () => {
     findOne: jest.fn(),
     update: jest.fn(),
   };
+  const calls: [string, unknown[]][] = [];
+  const builder: Record<string, unknown> = {};
+  for (const name of [
+    'select',
+    'addSelect',
+    'where',
+    'andWhere',
+    'innerJoin',
+    'leftJoin',
+    'orderBy',
+    'addOrderBy',
+  ]) {
+    builder[name] = (...args: unknown[]) => {
+      calls.push([name, args]);
+      return builder;
+    };
+  }
+  builder.getRawMany = jest.fn();
+  const users = { createQueryBuilder: jest.fn(() => builder) };
   const repository = new AttendanceRepository(
     records as unknown as Repository<AttendanceRecord>,
+    users as unknown as Repository<User>,
   );
 
   beforeEach(() => {
     jest.clearAllMocks();
+    calls.length = 0;
   });
 
   it('reads back the inserted check-in by its new id', async () => {
@@ -103,5 +126,57 @@ describe('AttendanceRepository', () => {
         );
       },
     );
+  });
+
+  describe('findTeamOfDay', () => {
+    const conditions = () =>
+      calls
+        .filter(([name]) => name === 'where' || name === 'andWhere')
+        .map(([, args]) => args);
+    const rows = [{ userId: '3', firstName: 'Team', lastName: 'Employee' }];
+
+    beforeEach(() => {
+      (builder.getRawMany as jest.Mock).mockResolvedValue(rows);
+    });
+
+    it('lists every active employee of the company with the record of the day for the HR Admin', async () => {
+      await expect(repository.findTeamOfDay(null, '2026-03-10')).resolves.toBe(
+        rows,
+      );
+
+      expect(users.createQueryBuilder).toHaveBeenCalledWith('employee');
+      expect(calls).toContainEqual([
+        'leftJoin',
+        [
+          AttendanceRecord,
+          'record',
+          'record.user_id = employee.user_id AND record.attendance_date = :attendanceDate',
+          { attendanceDate: '2026-03-10' },
+        ],
+      ]);
+      expect(calls).toContainEqual([
+        'innerJoin',
+        [EmployeeProfile, 'profile', 'profile.user_id = employee.user_id'],
+      ]);
+      expect(conditions()).toEqual([
+        ['employee.status = :active', { active: true }],
+      ]);
+      expect(calls.filter(([name]) => name.endsWith('rderBy'))).toEqual([
+        ['orderBy', ['employee.first_name', 'ASC']],
+        ['addOrderBy', ['employee.last_name', 'ASC']],
+        ['addOrderBy', ['employee.user_id', 'ASC']],
+      ]);
+    });
+
+    it('keeps only the team of a manager, without the manager, and one employee when asked', async () => {
+      await repository.findTeamOfDay(2, '2026-03-10', 3);
+
+      expect(conditions()).toEqual([
+        ['employee.status = :active', { active: true }],
+        ['profile.manager_id = :managerId', { managerId: 2 }],
+        ['employee.user_id <> :managerId', { managerId: 2 }],
+        ['employee.user_id = :userId', { userId: 3 }],
+      ]);
+    });
   });
 });
