@@ -38,8 +38,8 @@ npx vitest run --coverage --coverage.include='src/**/*.{ts,tsx}' --coverage.excl
 
 | Kind | Files | What it checks | Database / network |
 |------|-------|----------------|--------------------|
-| Backend unit | `backend/src/**/*.spec.ts` | Services (business rules BR-01 to BR-18), guards, the JWT strategy, DTO validation, the repositories' queries and edge cases, the money helpers (amounts in whole hundredths), the global validation pipe, the request and payslip listeners (Observer), and the payroll seed. Repositories and TypeORM are replaced by mocks. | None |
-| API integration | `backend/test/*.e2e-spec.ts` | Every endpoint over HTTP: status codes (400/401/403/404/409), response bodies, database rows, the shared clock for dates and times, the team scope of the team attendance, the payroll money rules, the unique payslip per month, the locked Paid payslip, the payroll migration (revert and run again) and the idempotent payroll seed. `rbac-matrix.e2e-spec.ts` reads every route from the controllers and checks each one for the three roles and for no token. | `hrms_test` |
+| Backend unit | `backend/src/**/*.spec.ts` | Services (business rules BR-01 to BR-18), guards, the JWT strategy, DTO validation, the repositories' queries and edge cases, the money helpers (amounts in whole hundredths), the global validation pipe, the request and payslip listeners (Observer), the payroll seed, and the demo seed with its helpers (relative dates, working days, the fixed pseudo-random generator, payslip amounts in whole hundredths). Repositories and TypeORM are replaced by mocks. | None |
+| API integration | `backend/test/*.e2e-spec.ts` | Every endpoint over HTTP: status codes (400/401/403/404/409), response bodies, database rows, the shared clock for dates and times, the team scope of the team attendance, the payroll money rules, the unique payslip per month, the locked Paid payslip, the payroll migration (revert and run again), the idempotent payroll seed, and the demo seed (`demo-seed.e2e-spec.ts`: nothing without `RUN_DEMO_SEED=true`, the expected rows once, no duplicates on a second run, valid attendance, payslips and decisions, the three demo logins, locked demo employees, and the Manager team scope). `rbac-matrix.e2e-spec.ts` reads every route from the controllers and checks each one for the three roles and for no token. | `hrms_test` |
 | System | `backend/test/system-flow.e2e-spec.ts` | One working day end to end: the HR Admin adds a manager and an employee and links them, the employee checks in and out, a second check-in is rejected, three requests are submitted and decided, notifications are read, the three dashboards are checked at each step, and the deactivated employee can no longer log in. | `hrms_test` |
 | Frontend | `frontend/src/**/*.test.ts(x)` | Pages with their loading, empty and error states, the shared UI components, the API client, the route guard and the routes, the auth context, hooks, the top bar (role-based links, notification bell, account menu, mobile menu), the dashboard cards and where they lead, the team attendance panel, the payroll pages, and the form rules. `fetch` is stubbed. | None |
 | Postman / newman | `docs/postman/` | All endpoints against the running stack with the seeded demo users, in order, with status and field assertions. | `hrms` (development) |
@@ -69,21 +69,23 @@ npx vitest run --coverage --coverage.include='src/**/*.{ts,tsx}' --coverage.excl
 
 ## Results
 
-All tests pass. Counts before and after the redesign, the team attendance and payroll:
+All tests pass. Counts before and after the redesign, the team attendance and payroll, and after
+the demo data:
 
-| Suite | Before | After |
-|-------|--------|-------|
-| Backend unit | 22 suites, 338 tests | 29 suites, 417 tests |
-| Backend integration and system | 19 suites, 448 tests | 22 suites, 533 tests |
-| Frontend | 22 files, 282 tests | 38 files, 504 tests |
-| newman | 52 requests, 102 assertions, 0 failed | 74 requests, 143 assertions, 0 failed |
+| Suite | Before | After payroll | After demo data |
+|-------|--------|---------------|-----------------|
+| Backend unit | 22 suites, 338 tests | 29 suites, 417 tests | 33 suites, 462 tests |
+| Backend integration and system | 19 suites, 448 tests | 22 suites, 533 tests | 23 suites, 542 tests |
+| Frontend | 22 files, 282 tests | 38 files, 504 tests | 38 files, 504 tests |
+| newman | 52 requests, 102 assertions, 0 failed | 74 requests, 143 assertions, 0 failed | 74 requests, 143 assertions, 0 failed |
 
 ### Backend unit coverage (`npx jest --coverage`)
 
 | | Statements | Branches | Functions | Lines |
 |-|-----------:|---------:|----------:|------:|
 | Before | 68.62% | 88.48% | 70.42% | 68.41% |
-| After | 69.81% | 92.41% | 72.05% | 69.66% |
+| After payroll | 69.81% | 92.41% | 72.05% | 69.66% |
+| After demo data | 74.60% | 94.48% | 76.39% | 74.63% |
 
 These numbers count every file in `src`, including `main.ts`, the modules, the controllers, the
 migrations and the seed. Those files are tested by the integration tests, which the unit coverage
@@ -113,3 +115,6 @@ The only file with no coverage is `main.tsx`, which mounts the app in the browse
   `Pagination`, `ConfirmDialog`, `Detail`), the top bar (`Navigation.test.tsx`, `Layout.test.tsx`,
   `nav.test.ts`, `routes.test.tsx`), `TeamAttendancePanel.test.tsx`, the six payroll pages, and the
   dashboard cards and their links in `HomePage.test.tsx`.
+- Demo data: `demo-random.spec.ts`, `demo-calendar.spec.ts`, `demo-plan.spec.ts` and
+  `demo.seed.spec.ts` (backend unit, in `backend/src/database/demo/`), and
+  `demo-seed.e2e-spec.ts` (backend integration).

@@ -102,8 +102,9 @@ to approve each deployment by hand.
    (see [Secrets and variables](#secrets-and-variables)).
 7. **First deployment**: Actions -> *Deploy* -> *Run workflow*. The backend runs the migrations and,
    because `RUN_SEED=true`, the seed (departments, the three seed users and their demo payslips).
-8. **After the first deployment**: set `RUN_SEED=false` on the backend (the seed is idempotent, but there
-   is no reason to run it on every start), sign in with the HR Admin seed account and check the dashboard.
+   For a demonstration, also set `RUN_DEMO_SEED=true` to add the [demo data](#demo-data).
+8. **After the first deployment**: set `RUN_SEED=false` and `RUN_DEMO_SEED=false` on the backend (the
+   seeds are idempotent, but there is no reason to run them on every start), sign in with the HR Admin seed account and check the dashboard.
 
 The services are created empty and are not connected to the GitHub repository in Railway: only the
 pipeline deploys, so nothing reaches production without passing CI.
@@ -124,11 +125,46 @@ pipeline deploys, so nothing reaches production without passing CI.
 | `PORT` | `3000` (must match the domain's target port) | no |
 | `TZ` | `Asia/Hebron` | no |
 | `RUN_SEED` | `true` for the first deployment, then `false` | no |
+| `RUN_DEMO_SEED` | `false`; `true` together with `RUN_SEED=true` to add the [demo data](#demo-data) | no |
 | `DB_WAIT_RETRIES` | `30` | no |
 | `SEED_ADMIN_EMAIL`, `SEED_MANAGER_EMAIL`, `SEED_EMPLOYEE_EMAIL` | seed account e-mails | no |
 | `SEED_ADMIN_PASSWORD`, `SEED_MANAGER_PASSWORD`, `SEED_EMPLOYEE_PASSWORD` | strong passwords, never the development ones from `.env.example` | yes |
 
 `SWAGGER_ENABLED` is left unset (docs on), because the smoke tests check `/api/docs`.
+
+## Demo data
+
+For a demonstration the backend can add a believable company on top of the seed data: the demo
+seed `backend/src/database/seeds/03-demo.seed.ts`. It runs only when **both** `RUN_SEED=true` and
+`RUN_DEMO_SEED=true` are set (`RUN_DEMO_SEED` defaults to `false`), after the core and payroll
+seeds. It needs the three seed users, so the `SEED_*` variables must be set as above.
+
+- **Turn it on (Railway)**: backend service -> *Variables*: set `RUN_SEED=true` and
+  `RUN_DEMO_SEED=true`, then redeploy or restart the backend. The deploy log shows
+  `Seed executed: 03-demo.seed.js`.
+- **Turn it off**: set `RUN_DEMO_SEED=false` (and `RUN_SEED=false`) and redeploy. The demo rows
+  stay; the seed only stops adding new ones.
+
+What it adds:
+
+| Data | Content |
+|------|---------|
+| Employees | 14 more people in the four departments: 16 active employees in total with the three seed users, and 1 inactive one. Each has a job title, a manager and a hire date. Two more Managers (Finance and Sales); the seed Manager's team has 5 people, including the seed Employee. Their e-mails end in `@hrms.local`. |
+| Attendance | The last 14 working days (Friday and Saturday are the weekend) and today up to the current time, for every active employee: mostly on time, some late check-ins and early check-outs, a few absences, approved leave and permissions respected, and two old days without a check-out. The three seed users have no record today, so the check-in can be shown live. |
+| Requests | 25 leave, loan and permission requests around today: 10 Pending, 11 Approved and 4 Rejected, each decision recorded by the employee's manager or the HR Admin. |
+| Notifications | The notifications the system writes for these decisions and for the payslips; older ones are read, some recent ones unread. |
+| Payroll | Payslips for the last three full months for every active employee (salary by job title, a few bonuses and deductions, net salary calculated like the API). The two older months are Paid, the last one partly Unpaid. The current month has no payslips, so HR can run it. |
+
+- **Logins**: only the three seed accounts (`SEED_*_EMAIL` and `SEED_*_PASSWORD`) can log in.
+  Every other demo employee gets a random password that is hashed at once and never shown or
+  stored, so nobody can log in as them.
+- **Dates** are relative to the day the seed runs, so the history always ends today. A fixed
+  pseudo-random seed makes two environments seeded on the same day show the same data.
+- **Idempotent**: it only adds what is missing (users by e-mail, attendance by user and day,
+  payslips by user and month, requests by user, type and reason) and never changes or deletes a
+  row. Running it again on the same day adds nothing; on a later day it only adds the new days of
+  attendance. It runs in one transaction, so a failure adds nothing.
+- Use it on a demonstration database only, never on one with real employees.
 
 ## Frontend variables
 

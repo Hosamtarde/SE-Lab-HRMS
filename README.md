@@ -48,6 +48,23 @@ docker compose up --build
 
 Stop with `docker compose down` (add `-v` to also delete the database volume).
 
+## Seed data and demo accounts
+The seed adds the four departments and three accounts, whose e-mails and passwords come from the
+`SEED_*` variables (see [.env.example](.env.example); set your own passwords anywhere but on a
+development machine):
+
+| Role | E-mail (default) |
+|------|------------------|
+| HR Admin | `admin@hrms.local` |
+| Manager | `manager@hrms.local` |
+| Employee | `employee@hrms.local` |
+
+`RUN_SEED=true` runs the seed when the production backend container starts. For a
+demonstration, `RUN_DEMO_SEED=true` (default `false`, needs `RUN_SEED=true`) also adds demo data
+dated around today: 16 active employees, two weeks of attendance, requests, notifications and
+payslips. Only the three accounts above can log in. See
+[DEPLOYMENT.md](docs/DEPLOYMENT.md#demo-data).
+
 ## How to run tests
 With the containers running:
 
