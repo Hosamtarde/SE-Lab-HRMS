@@ -1,50 +1,37 @@
-import { NavLink } from 'react-router-dom';
-import type { NavItem } from '../../app/nav';
+import { Link, useLocation } from 'react-router-dom';
+import { isActivePath, type NavItem } from '../../app/nav';
 import { cn } from '../../lib/cn';
-import { Badge } from '../ui';
 
 interface NavLinksProps {
   items: NavItem[];
   vertical?: boolean;
   onNavigate?: () => void;
-  // A count shown next to a link, by the link's path. Zero shows nothing.
-  counts?: Partial<Record<string, number>>;
 }
 
-export function NavLinks({ items, vertical, onNavigate, counts }: NavLinksProps) {
+export function NavLinks({ items, vertical, onNavigate }: NavLinksProps) {
+  const { pathname } = useLocation();
   return (
     <ul className={cn('flex gap-1', vertical && 'flex-col')}>
       {items.map((item) => {
-        const count = counts?.[item.to] ?? 0;
+        const { label, to, icon: Icon } = item;
+        const isActive = isActivePath(item, pathname);
         return (
-          <li key={item.to}>
-            <NavLink
-              to={item.to}
-              end={item.end || item.to === '/'}
+          <li key={to}>
+            <Link
+              to={to}
+              aria-current={isActive ? 'page' : undefined}
               onClick={onNavigate}
-              className={({ isActive }) =>
-                cn(
-                  'flex h-10 items-center whitespace-nowrap rounded-control px-3 text-base font-medium transition-colors',
-                  isActive
-                    ? 'bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-200'
-                    : 'text-ink-600 hover:bg-ink-50 hover:text-ink-900',
-                )
-              }
-            >
-              {item.label}
-              {count > 0 && (
-                <>
-                  {/* Keeps "Notifications 3 unread" as the name read out. */}{' '}
-                  <Badge
-                    tone="brand"
-                    className="ml-2 h-5 min-w-5 justify-center bg-brand-700 px-1.5 text-white ring-brand-700"
-                  >
-                    {count > 99 ? '99+' : count}{' '}
-                    <span className="sr-only">unread</span>
-                  </Badge>
-                </>
+              className={cn(
+                'flex h-10 items-center gap-2 whitespace-nowrap rounded-xl px-3.5 text-sm font-medium transition-colors duration-150',
+                vertical && 'h-11 px-3 text-base',
+                isActive
+                  ? 'bg-brand-700 text-white shadow-sm'
+                  : 'text-ink-600 hover:bg-brand-50 hover:text-brand-800',
               )}
-            </NavLink>
+            >
+              <Icon className="size-[18px] shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              {label}
+            </Link>
           </li>
         );
       })}

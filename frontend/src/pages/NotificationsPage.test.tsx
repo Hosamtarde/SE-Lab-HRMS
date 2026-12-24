@@ -26,12 +26,10 @@ type Reply = () => Response | Promise<Response>;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
-// Never answers, so a request stays loading.
 const never: Reply = () => new Promise<Response>(() => {});
 
 const fetchMock = vi.fn<typeof fetch>();
 let replies: Record<string, Reply>;
-// Replies for GET /api/notifications, one per call; the last one repeats.
 let listReplies: Reply[];
 let unread: number;
 
@@ -64,7 +62,7 @@ const listPanel = () =>
 
 const itemOf = (title: string) => within(listPanel()).getByText(title).closest('li') as HTMLElement;
 
-const mainNav = () => screen.getByRole('navigation', { name: 'Main navigation' });
+const bell = (name: string) => screen.findByRole('button', { name });
 
 describe('NotificationsPage', () => {
   beforeEach(() => {
@@ -107,6 +105,11 @@ describe('NotificationsPage', () => {
     within(loan).getByText('Unread');
     within(loan).getByRole('button', { name: 'Mark "Loan request rejected" as read' });
     expect(loan.className).toContain('bg-brand-50');
+    expect(
+      within(loan)
+        .getByText(/10 Mar 2026/)
+        .getAttribute('title'),
+    ).toMatch(/^10 Mar 2026, \d\d:\d\d$/);
 
     within(leave).getByText('Leave request approved');
     within(leave).getByText('Your leave request was approved.');
@@ -146,7 +149,7 @@ describe('NotificationsPage', () => {
 
   it('marks a notification as read with its button and updates the item and the badge', async () => {
     renderPage();
-    await within(mainNav()).findByRole('link', { name: 'Notifications 1 unread' });
+    await bell('Notifications, 1 unread');
     await screen.findByText('Loan request rejected');
 
     fireEvent.click(
@@ -155,11 +158,13 @@ describe('NotificationsPage', () => {
       }),
     );
 
-    await waitFor(() => expect(within(itemOf('Loan request rejected')).queryByText('Unread')).toBeNull());
+    await waitFor(() =>
+      expect(within(itemOf('Loan request rejected')).queryByText('Unread')).toBeNull(),
+    );
     expect(within(itemOf('Loan request rejected')).queryByRole('button')).toBeNull();
     within(listPanel()).getByText('0 unread, newest first');
     expect(callsTo('PATCH', '/api/notifications/2/read')).toHaveLength(1);
-    await within(mainNav()).findByRole('link', { name: 'Notifications' });
+    await bell('Notifications');
     expect(callsTo('GET', '/api/notifications/unread-count')).toHaveLength(2);
   });
 
@@ -169,7 +174,9 @@ describe('NotificationsPage', () => {
 
     fireEvent.click(screen.getByText('Your loan request was rejected.'));
 
-    await waitFor(() => expect(within(itemOf('Loan request rejected')).queryByText('Unread')).toBeNull());
+    await waitFor(() =>
+      expect(within(itemOf('Loan request rejected')).queryByText('Unread')).toBeNull(),
+    );
     expect(callsTo('PATCH', '/api/notifications/2/read')).toHaveLength(1);
   });
 
@@ -188,9 +195,7 @@ describe('NotificationsPage', () => {
     renderPage();
     await screen.findByText('Loan request rejected');
 
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Mark "Loan request rejected" as read' }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Mark "Loan request rejected" as read' }));
 
     const alert = await screen.findByRole('alert');
     within(alert).getByText('Notification not found');

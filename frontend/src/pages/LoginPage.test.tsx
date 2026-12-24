@@ -91,8 +91,10 @@ describe('LoginPage', () => {
 
     respond(new Response(JSON.stringify({ token: 'abc123', user: USER })));
 
-    await screen.findByRole('heading', { name: 'Dashboard' });
-    const userMenu = screen.getByRole('button', { name: 'User menu' });
+    const userMenu = await screen.findByRole('button', { name: 'Account menu' });
+    expect(screen.getByRole('link', { name: 'Dashboard' }).getAttribute('aria-current')).toBe(
+      'page',
+    );
     within(userMenu).getByText('Sara Ahmad');
     within(userMenu).getByText('HR Admin');
     expect(localStorage.getItem('token')).toBe('abc123');

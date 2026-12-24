@@ -1,28 +1,53 @@
+import {
+  Banknote,
+  CalendarCheck2,
+  ClipboardCheck,
+  FileText,
+  LayoutGrid,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
 import type { Role } from '../auth/AuthContext';
 import { hasRequiredRole } from '../auth/roleHierarchy';
 
 export interface NavItem {
   label: string;
   to: string;
-  // Lowest role that sees the link; higher roles see it too.
+  icon: LucideIcon;
   minRole: Role;
-  // Marks the link as current only on its exact path, not on the pages below it.
+  maxRole?: Role;
   end?: boolean;
+  activeFor?: string;
 }
 
-// The only list of links in the top navigation. Add a page's link here.
 export const NAV_ITEMS: NavItem[] = [
-  { label: 'Dashboard', to: '/', minRole: 'Employee' },
-  { label: 'Attendance', to: '/attendance', minRole: 'Employee' },
-  // "/requests/pending" has its own link, so "Requests" is current only on "/requests".
-  { label: 'Requests', to: '/requests', minRole: 'Employee', end: true },
-  { label: 'Pending Requests', to: '/requests/pending', minRole: 'Manager' },
-  // "Add employee" is opened from the Employees page.
-  { label: 'Employees', to: '/employees', minRole: 'HR Admin' },
-  // Shows the unread count next to the label (see Layout).
-  { label: 'Notifications', to: '/notifications', minRole: 'Employee' },
+  { label: 'Dashboard', to: '/', icon: LayoutGrid, minRole: 'Employee', end: true },
+  { label: 'Attendance', to: '/attendance', icon: CalendarCheck2, minRole: 'Employee' },
+  { label: 'Requests', to: '/requests', icon: FileText, minRole: 'Employee', end: true },
+  { label: 'Pending Requests', to: '/requests/pending', icon: ClipboardCheck, minRole: 'Manager' },
+  { label: 'Employees', to: '/employees', icon: Users, minRole: 'HR Admin' },
+  { label: 'Payroll', to: '/payroll', icon: Banknote, minRole: 'HR Admin' },
+  {
+    label: 'My payslips',
+    to: '/payroll/me',
+    icon: Banknote,
+    minRole: 'Employee',
+    maxRole: 'Manager',
+    activeFor: '/payroll',
+  },
 ];
 
 export function navItemsFor(role: Role): NavItem[] {
-  return NAV_ITEMS.filter((item) => hasRequiredRole(role, item.minRole));
+  return NAV_ITEMS.filter(
+    (item) =>
+      hasRequiredRole(role, item.minRole) && (!item.maxRole || hasRequiredRole(item.maxRole, role)),
+  );
+}
+
+export function isActivePath(item: NavItem, pathname: string): boolean {
+  const base = item.activeFor ?? item.to;
+  if (item.end || base === '/') {
+    return pathname === base;
+  }
+  return pathname === base || pathname.startsWith(`${base}/`);
 }

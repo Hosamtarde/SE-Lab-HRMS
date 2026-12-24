@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Bell, Check } from 'lucide-react';
+import { Bell, CheckCheck } from 'lucide-react';
 import {
   listNotifications,
   markNotificationRead,
@@ -7,9 +7,9 @@ import {
 } from '../api/notifications';
 import { ErrorMessage } from '../components/ErrorMessage';
 import { PageHeader } from '../components/layout/PageHeader';
-import { Loading } from '../components/Loading';
-import { Badge, Button, EmptyState, ErrorState, Panel } from '../components/ui';
+import { Badge, EmptyState, ErrorState, IconButton, Panel, SkeletonRows } from '../components/ui';
 import { cn } from '../lib/cn';
+import { relativeTime } from '../lib/relativeTime';
 
 function receivedAt(createdAt: string): string {
   return new Date(createdAt).toLocaleString('en-GB', {
@@ -31,47 +31,55 @@ interface NotificationListProps {
 
 function NotificationList({ notifications, busyId, onMarkRead }: NotificationListProps) {
   return (
-    <ul className="flex flex-col gap-3">
+    <ul className="divide-y divide-ink-100">
       {notifications.map((notification) => {
         const unread = !notification.isRead;
         return (
           <li
             key={notification.notificationId}
-            // A click anywhere on an unread item marks it as read; keyboard
-            // users use its "Mark as read" button.
             onClick={unread ? () => onMarkRead(notification) : undefined}
             className={cn(
-              'flex flex-col gap-3 rounded-control border p-4 sm:flex-row sm:items-start sm:justify-between',
-              unread
-                ? 'cursor-pointer border-brand-200 bg-brand-50 hover:bg-brand-100'
-                : 'border-ink-200 bg-white',
+              'flex items-start gap-3 px-5 py-4 transition-colors duration-150',
+              unread ? 'cursor-pointer bg-brand-50/60 hover:bg-brand-50' : 'hover:bg-ink-50',
             )}
           >
-            <div className="min-w-0">
+            <span
+              className={cn(
+                'mt-2.5 size-2 shrink-0 rounded-full',
+                unread ? 'bg-brand-600' : 'bg-transparent',
+              )}
+              aria-hidden="true"
+            />
+            <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <p className="break-words font-semibold text-ink-900">{notification.title}</p>
-                {unread && <Badge tone="brand">Unread</Badge>}
+                <p className={cn('break-words text-base text-ink-900', unread && 'font-semibold')}>
+                  {notification.title}
+                </p>
+                {unread && (
+                  <Badge tone="brand" dot>
+                    Unread
+                  </Badge>
+                )}
               </div>
-              <p className="mt-1 break-words text-base text-ink-700">{notification.message}</p>
-              <p className="mt-1 text-sm text-ink-600">
-                <time dateTime={notification.createdAt}>{receivedAt(notification.createdAt)}</time>
+              <p className="mt-0.5 break-words text-sm text-ink-600">{notification.message}</p>
+              <p className="mt-1 text-xs text-ink-600">
+                <time dateTime={notification.createdAt} title={receivedAt(notification.createdAt)}>
+                  {relativeTime(notification.createdAt)}
+                </time>
               </p>
             </div>
             {unread && (
-              <Button
+              <IconButton
+                icon={CheckCheck}
                 size="sm"
-                variant="secondary"
-                icon={Check}
-                aria-label={`Mark "${notification.title}" as read`}
-                loading={busyId === notification.notificationId}
+                label={`Mark "${notification.title}" as read`}
                 disabled={busyId !== null}
                 onClick={(event) => {
                   event.stopPropagation();
                   onMarkRead(notification);
                 }}
-              >
-                Mark as read
-              </Button>
+                className="hover:bg-brand-100 hover:text-brand-800"
+              />
             )}
           </li>
         );
@@ -80,8 +88,6 @@ function NotificationList({ notifications, busyId, onMarkRead }: NotificationLis
   );
 }
 
-// Every role sees its own notifications: a request of the user that was
-// approved or rejected.
 export function NotificationsPage() {
   const [notifications, setNotifications] = useState<NotificationItem[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -101,7 +107,6 @@ export function NotificationsPage() {
     [],
   );
 
-  // A retry shows the loading state again; the first load starts in it.
   const load = useCallback(() => {
     setLoading(true);
     setLoadError(null);
@@ -137,7 +142,7 @@ export function NotificationsPage() {
 
   let content;
   if (loading) {
-    content = <Loading />;
+    content = <SkeletonRows rows={5} />;
   } else if (loadError) {
     content = (
       <ErrorState
@@ -156,11 +161,7 @@ export function NotificationsPage() {
     );
   } else {
     content = (
-      <NotificationList
-        notifications={notifications}
-        busyId={busyId}
-        onMarkRead={handleMarkRead}
-      />
+      <NotificationList notifications={notifications} busyId={busyId} onMarkRead={handleMarkRead} />
     );
   }
 
@@ -170,6 +171,7 @@ export function NotificationsPage() {
       <div className="flex flex-col gap-6">
         {actionError && <ErrorMessage message={actionError} />}
         <Panel
+          flush
           title="Your notifications"
           description={
             !loading && notifications && notifications.length > 0
