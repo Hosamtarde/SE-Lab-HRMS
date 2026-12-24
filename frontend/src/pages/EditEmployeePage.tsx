@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { ArrowLeft, CircleCheck, Save } from 'lucide-react';
+import { ArrowLeft, Save } from 'lucide-react';
 import { useParams } from 'react-router-dom';
 import { apiRequest } from '../api/client';
 import type { EmployeeDetails } from '../api/employees';
@@ -7,7 +7,16 @@ import { useAuth } from '../auth/useAuth';
 import { ErrorMessage } from '../components/ErrorMessage';
 import { PageHeader } from '../components/layout/PageHeader';
 import { Loading } from '../components/Loading';
-import { Button, ButtonLink, ErrorState, Field, Input, Panel, Select } from '../components/ui';
+import {
+  Button,
+  ButtonLink,
+  ErrorState,
+  Field,
+  Input,
+  Notice,
+  Panel,
+  Select,
+} from '../components/ui';
 import { useApi } from '../hooks/useApi';
 import { emailError, hireDateError, roleError, ROLES, textError } from './employeeFormRules';
 
@@ -71,7 +80,6 @@ export function EditEmployeePage() {
       </Panel>
     );
   } else {
-    // The key gives a fresh form, prefilled again, when another employee opens.
     content = <EditEmployeeForm key={employee.data.userId} employee={employee.data} />;
   }
 
@@ -116,9 +124,6 @@ function EditEmployeeForm({ employee }: { employee: EmployeeDetails }) {
       setSaving(false);
     }
   }
-
-  // Props shared by the input or select of a field. Field adds the id,
-  // aria-invalid and aria-describedby.
   function control(name: FieldName) {
     return {
       value: values[name],
@@ -133,18 +138,10 @@ function EditEmployeeForm({ employee }: { employee: EmployeeDetails }) {
   return (
     <form className="flex flex-col gap-6" onSubmit={handleSubmit} noValidate>
       {serverError && <ErrorMessage message={serverError} />}
-      {savedName && (
-        <div
-          className="flex items-start gap-2.5 rounded-control border border-success-border bg-success-bg px-4 py-3 text-sm text-success"
-          role="status"
-        >
-          <CircleCheck className="mt-0.5 size-4 shrink-0" strokeWidth={2} aria-hidden="true" />
-          <span>{`Employee ${savedName} was updated.`}</span>
-        </div>
-      )}
+      {savedName && <Notice message={`Employee ${savedName} was updated.`} />}
 
       <Panel title="Personal and account details">
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
           <Field label="First name" error={fieldErrors.firstName}>
             <Input type="text" {...control('firstName')} />
           </Field>
@@ -172,7 +169,7 @@ function EditEmployeeForm({ employee }: { employee: EmployeeDetails }) {
       </Panel>
 
       <Panel title="Job and organization">
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
           <Field label="Position" error={fieldErrors.position}>
             <Input type="text" {...control('position')} />
           </Field>
